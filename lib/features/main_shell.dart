@@ -1,130 +1,115 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../core/platform/platform_capabilities.dart';
-import '../core/services/notification_service.dart';
-import '../core/utils/responsive.dart';
-import '../shared/widgets/app_navigation_rail.dart';
-import '../shared/widgets/floating_pill_nav_bar.dart';
-import 'home/home_provider.dart';
-import 'home/home_screen.dart';
+import '../core/services/sync_service.dart';
 import 'tasks/tasks_provider.dart';
+import '../core/services/database_service.dart';
+import 'home/home_provider.dart';
+import 'notes/notes_provider.dart';
+import 'focus/focus_provider.dart';
+import 'calendar/calendar_provider.dart';
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/services/notification_service.dart';
+import 'home/home_screen.dart';
 import 'tasks/tasks_screen.dart';
-import 'chat/screens/mesh_chat_screen.dart';
+import 'nutrition/nutrition_screen.dart';
 import 'profile/profile_screen.dart';
+import '../shared/widgets/floating_pill_nav_bar.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
+  StreamSubscription<void>? _restore;
+  @override
+  void dispose() {
+    _restore?.cancel();
+    super.dispose();
+  }
+
   int _currentIndex = 0;
-  RailTool? _activeTool;
-
-  static const List<Widget> _screens = [
-    HomeScreen(key: PageStorageKey('home')),
-    TasksScreen(key: PageStorageKey('tasks')),
-    SizedBox.shrink(),
-    MeshChatScreen(key: PageStorageKey('chat')),
-    ProfileScreen(key: PageStorageKey('profile')),
-  ];
-
-  static const List<bool> _selectable = [true, true, false, true, true];
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
+    _restore = SyncService.getInstance().restored.listen((_) {
+      if (!mounted) return;
+      unawaited(
+        NotificationService.getInstance()
+            .restoreAlerts(DatabaseService.getInstance().getTasks())
+            .catchError((Object e) {
+              debugPrint('Reminder restore failed: $e');
+            }),
+      );
+      final home = context.read<HomeProvider>();
+      home.loadData(home.state.userName);
+      context.read<TasksProvider>().loadData();
+      context.read<NotesProvider>().loadData();
+      context.read<CalendarProvider>().loadData();
+      context.read<FocusProvider>().loadData();
+    });
+    _screens = [
+      const HomeScreen(key: PageStorageKey('home')),
+      const TasksScreen(key: PageStorageKey('tasks')),
+      const SizedBox.shrink(),
+      const NutritionScreen(key: PageStorageKey('nutrition')),
+      const ProfileScreen(key: PageStorageKey('profile')),
+    ];
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (PlatformCapabilities.hasLocalNotifications) {
-        NotificationService.requestPermissionOnce(context);
-      }
+      NotificationService.requestPermissionOnce(context);
     });
   }
 
-  void _select(int index) {
-    if (!_selectable[index]) return;
-    if (index == _currentIndex && _activeTool == null) return;
-    if (PlatformCapabilities.isMobile) {
-      HapticFeedback.selectionClick();
-    }
-    setState(() {
-      _activeTool = null;
-      _currentIndex = index;
-    });
-    _refreshVisibleProviders(index);
+  Widget _buildScreen(int index) {
+    return _screens[index];
   }
-
-  void _refreshVisibleProviders(int index) {
-    try {
-      switch (index) {
-        case 0:
-          final home = context.read<HomeProvider>();
-          unawaited(home.loadData(home.state.userName));
-          break;
-        case 1:
-          context.read<TasksProvider>().initialize();
-          break;
-      }
-    } catch (_) {}
-  }
-
-  void _openTool(RailTool tool) => setState(() => _activeTool = tool);
-
-  void _closeTool() => setState(() => _activeTool = null);
 
   @override
   Widget build(BuildContext context) {
-    final useRail = Responsive.useNavigationRail(context);
-    final body = _activeTool != null
-        ? ToolPane(tool: _activeTool!, onClose: _closeTool)
-        : AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) =>
-                FadeTransition(opacity: animation, child: child),
-            child: _screens[_currentIndex],
-          );
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: Theme.of(context).brightness == Brightness.dark
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
       child: PopScope(
-        canPop: _activeTool == null,
+        canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
-          if (_activeTool != null) {
-            _closeTool();
-            return;
-          }
-          if (PlatformCapabilities.hasSystemBackButton) {
+          if (Platform.isAndroid) {
             SystemNavigator.pop();
           }
         },
         child: Scaffold(
-          body: useRail
-              ? Row(
-                  children: [
-                    AppNavigationRail(
-                      currentIndex: _currentIndex,
-                      onTap: _select,
-                      activeTool: _activeTool,
-                      onToolSelected: _openTool,
-                    ),
-                    Expanded(child: body),
-                  ],
-                )
-              : body,
-          bottomNavigationBar: useRail
-              ? null
-              : FloatingPillNavBar(currentIndex: _currentIndex, onTap: _select),
+          body: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+            child: _buildScreen(_currentIndex),
+          ),
+          bottomNavigationBar: FloatingPillNavBar(
+            currentIndex: _currentIndex,
+            onTap: (index) {
+              if (index != 2) {
+                HapticFeedback.selectionClick();
+                setState(() => _currentIndex = index);
+              }
+            },
+          ),
         ),
       ),
     );

@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/constants/color_constants.dart';
 import '../../core/utils/smooth_transitions.dart';
 import '../../features/focus/focus_screen.dart';
 import '../../features/notes/notes_screen.dart';
@@ -14,11 +13,13 @@ import '../../features/world_clock/world_clock_screen.dart';
 class FloatingPillNavBar extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+
   const FloatingPillNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
   });
+
   @override
   State<FloatingPillNavBar> createState() => _FloatingPillNavBarState();
 }
@@ -29,6 +30,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
   late AnimationController _fabController;
   late Animation<double> _fabAnimation;
   OverlayEntry? _radialOverlay;
+
   @override
   void initState() {
     super.initState();
@@ -119,6 +121,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
   Widget build(BuildContext context) {
     final bp = MediaQuery.of(context).padding.bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return RepaintBoundary(
       child: SizedBox(
         height: 64 + bp,
@@ -170,15 +173,27 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
         HapticFeedback.selectionClick();
         widget.onTap(index);
       },
-      child: SizedBox(
-        height: 52,
+      child: Semantics(
+        selected: isSelected,
+        label: const ['Home', 'Tasks', '', 'NutriTracker', 'Profile'][index],
+        button: true,
         child: Center(
-          child: Icon(
-            _getItemIcon(index),
-            size: 22,
-            color: isSelected
-                ? ColorConstants.primary
-                : (isDark ? Colors.white38 : Colors.grey.shade400),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              _getItemIcon(index),
+              size: 22,
+              color: isSelected
+                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -187,6 +202,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
 
   Widget _buildCenterFab(bool isDark, double bp) {
     final cx = MediaQuery.of(context).size.width / 2;
+
     return Positioned(
       left: cx - 24,
       bottom: bp + 26,
@@ -203,12 +219,14 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
               color: Theme.of(context).cardTheme.color,
               shape: BoxShape.circle,
               border: Border.all(
-                color: ColorConstants.primary.withValues(alpha: 0.4),
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.4),
                 width: 2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: ColorConstants.primary.withValues(alpha: 0.2),
+                  color: Theme.of(context).colorScheme.primary
+                      .withValues(alpha: 0.2),
                   blurRadius: 10,
                   offset: const Offset(0, 2),
                 ),
@@ -221,7 +239,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
               child: Icon(
                 _isFabOpen ? Icons.close_rounded : Icons.add_rounded,
                 size: 22,
-                color: ColorConstants.primary,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
           ),
@@ -237,7 +255,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
       case 1:
         return Icons.check_circle_outline_rounded;
       case 3:
-        return Icons.chat_bubble_outline_rounded;
+        return Icons.restaurant_outlined;
       case 4:
         return Icons.person_outline_rounded;
       default:
@@ -250,11 +268,13 @@ class _RadialMenuOverlay extends StatefulWidget {
   final Animation<double> animation;
   final VoidCallback onClose;
   final ValueChanged<String> onActionTap;
+
   const _RadialMenuOverlay({
     required this.animation,
     required this.onClose,
     required this.onActionTap,
   });
+
   @override
   State<_RadialMenuOverlay> createState() => _RadialMenuOverlayState();
 }
@@ -267,6 +287,7 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
     final bp = MediaQuery.of(context).padding.bottom;
     final centerX = sw / 2;
     final fabY = sh - bp - 64 + 26;
+
     final actions = [
       _FabData(icon: Icons.timer_rounded, screen: 'focus'),
       _FabData(icon: Icons.note_alt_rounded, screen: 'notes'),
@@ -274,10 +295,12 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
       _FabData(icon: Icons.directions_walk_rounded, screen: 'steps'),
       _FabData(icon: Icons.access_time_rounded, screen: 'clock'),
     ];
+
     return AnimatedBuilder(
       animation: widget.animation,
       builder: (context, _) {
         if (widget.animation.value == 0.0) return const SizedBox.shrink();
+
         return Stack(
           children: [
             Positioned.fill(
@@ -299,8 +322,10 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                 1.0,
               );
               final slide = Curves.easeOutBack.transform(itemAnim);
+
               final x = centerX + cos(angle) * radius * slide - 26;
               final y = fabY + sin(angle) * radius * slide - 26;
+
               return Positioned(
                 left: x,
                 top: y,
@@ -314,11 +339,11 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                         width: 52,
                         height: 52,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF7C4DFF),
+                          color: const Color(0xFF778570),
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF7C4DFF)
+                              color: const Color(0xFF778570)
                                   .withValues(alpha: 0.4),
                               blurRadius: 10,
                               offset: const Offset(0, 3),

@@ -1,3 +1,5 @@
+import '../../shared/models/task_model.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,9 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
 
-import '../../core/constants/color_constants.dart';
-import '../../core/platform/platform_capabilities.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../core/constants/color_constants.dart';
 
 class NotificationItem {
   final String id;
@@ -20,6 +21,7 @@ class NotificationItem {
   final bool isRead;
   final DateTime createdAt;
   final Map<String, dynamic>? data;
+
   const NotificationItem({
     required this.id,
     required this.title,
@@ -29,6 +31,7 @@ class NotificationItem {
     required this.createdAt,
     this.data,
   });
+
   factory NotificationItem.fromJson(Map<String, dynamic> json) =>
       NotificationItem(
         id: json['id'] as String,
@@ -39,6 +42,7 @@ class NotificationItem {
         createdAt: DateTime.parse(json['createdAt'] as String),
         data: json['data'] as Map<String, dynamic>?,
       );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
@@ -48,6 +52,7 @@ class NotificationItem {
     'createdAt': createdAt.toIso8601String(),
     'data': data,
   };
+
   NotificationItem copyWith({bool? isRead}) => NotificationItem(
     id: id,
     title: title,
@@ -66,12 +71,9 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   List<NotificationItem> _notifications = [];
   static bool _initialized = false;
-  static const String _notificationIdsKey = 'notification_ids';
-  static const int _reservedAndroidServiceId = 1001;
-  static const int _maxNotificationId = 2147483647;
-  final Map<String, int> _notificationIds = {};
-  bool _idsLoaded = false;
+
   NotificationService._();
+
   static NotificationService getInstance() {
     _instance ??= NotificationService._();
     return _instance!;
@@ -79,97 +81,41 @@ class NotificationService {
 
   FlutterLocalNotificationsPlugin get localNotifications => _localNotifications;
 
-  Future<void> _ensureIdsLoaded() async {
-    if (_idsLoaded) return;
-    _idsLoaded = true;
-    try {
-      _prefs ??= await SharedPreferences.getInstance();
-    } catch (_) {
-      return;
-    }
-    try {
-      final jsonString = _prefs!.getString(_notificationIdsKey);
-      if (jsonString == null || jsonString.isEmpty) return;
-      final decoded = jsonDecode(jsonString);
-      if (decoded is! Map) return;
-      decoded.forEach((key, value) {
-        if (value is int && value > 0 && value <= _maxNotificationId) {
-          _notificationIds['$key'] = value;
-        }
-      });
-    } catch (_) {}
-  }
-
-  Future<int> _allocateNotificationId(String key) async {
-    await _ensureIdsLoaded();
-    final existing = _notificationIds[key];
-    if (existing != null) return existing;
-    final used = {..._notificationIds.values, _reservedAndroidServiceId};
-    var candidate = key.hashCode.abs() % _maxNotificationId;
-    if (candidate == 0) candidate = 1;
-    while (used.contains(candidate)) {
-      candidate = candidate < _maxNotificationId ? candidate + 1 : 1;
-    }
-    _notificationIds[key] = candidate;
-    try {
-      await _prefs?.setString(
-        _notificationIdsKey,
-        jsonEncode(_notificationIds),
-      );
-    } catch (_) {}
-    return candidate;
-  }
-
-  Future<void> _releaseNotificationId(String key) async {
-    await _ensureIdsLoaded();
-    if (_notificationIds.remove(key) == null) return;
-    try {
-      await _prefs?.setString(
-        _notificationIdsKey,
-        jsonEncode(_notificationIds),
-      );
-    } catch (_) {}
-  }
-
-  Future<void> _cancelScheduled(int id) async {
-    if (!PlatformCapabilities.hasLocalNotifications) return;
-    try {
-      await _localNotifications.cancel(id);
-    } catch (_) {}
-  }
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
-    restoreStoredNotifications();
-    if (!PlatformCapabilities.hasLocalNotifications) return;
+    _loadNotifications();
+
     if (!_initialized) {
+      tz_data.initializeTimeZones();
+
       try {
-        tz_data.initializeTimeZones();
+        final tzInfo = await FlutterTimezone.getLocalTimezone();
+        tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
+      } catch (_) {
         try {
-          final tzInfo = await FlutterTimezone.getLocalTimezone();
-          tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
-        } catch (_) {
-          try {
-            tz.setLocalLocation(tz.getLocation('UTC'));
-          } catch (_) {}
-        }
-        const androidSettings = AndroidInitializationSettings(
-          '@mipmap/ic_launcher',
-        );
-        const iosSettings = DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        );
-        const settings = InitializationSettings(
-          android: androidSettings,
-          iOS: iosSettings,
-        );
-        await _localNotifications.initialize(settings);
-        await _createNotificationChannel();
-        _initialized = true;
-      } catch (e) {
-        debugPrint('Notification plugin unavailable: $e');
+          final offset = DateTime.now().timeZoneOffset;
+          final name =
+              'Etc/GMT${offset.isNegative ? '+' : '-'}${offset.inHours.abs()}';
+          tz.setLocalLocation(tz.getLocation(name));
+        } catch (_) {}
       }
+
+      const androidSettings = AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      );
+      const iosSettings = DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      );
+      const settings = InitializationSettings(
+        android: androidSettings,
+        iOS: iosSettings,
+      );
+
+      await _localNotifications.initialize(settings);
+      await _createNotificationChannel();
+      _initialized = true;
     }
   }
 
@@ -191,25 +137,72 @@ class NotificationService {
 
   List<NotificationItem> get notifications => List.unmodifiable(_notifications);
   int get unreadCount => _notifications.where((n) => !n.isRead).length;
-  void restoreStoredNotifications() {
-    _notifications = [];
-    try {
-      final jsonString = _prefs?.getString('notifications');
-      if (jsonString == null || jsonString.isEmpty) return;
-      final decoded = jsonDecode(jsonString);
-      if (decoded is! List) return;
-      final restored = <NotificationItem>[];
-      for (final entry in decoded) {
-        if (entry is! Map) continue;
-        try {
-          restored.add(
-            NotificationItem.fromJson(Map<String, dynamic>.from(entry)),
-          );
-        } catch (_) {}
+
+  Future<void> _alertWork = Future.value();
+  int _alertRevision = 0;
+
+  Future<void> _queueAlertWork(Future<void> Function(int) action) {
+    final revision = ++_alertRevision;
+    final work = _alertWork.then((_) => action(revision));
+    _alertWork = work.catchError((Object _) {});
+    return work;
+  }
+
+  Future<void> restoreAlerts(List<TaskModel> tasks) =>
+      _queueAlertWork((revision) => _restoreAlerts(tasks, revision));
+
+  Future<void> _restoreAlerts(List<TaskModel> tasks, int revision) async {
+    if (revision != _alertRevision) return;
+    final pending = await _localNotifications.pendingNotificationRequests();
+    final wanted = <int>{};
+    final now = DateTime.now();
+    for (final task in tasks.where((t) => !t.isCompleted)) {
+      if (revision != _alertRevision) return;
+      final id = task.id.hashCode.abs() % 2147483647;
+      if (task.dueTime?.isAfter(now) == true) {
+        wanted.add(id);
+        await scheduleTaskNotification(
+          task.id,
+          task.title,
+          task.dueTime!,
+          record: false,
+        );
       }
-      _notifications = restored;
-    } catch (_) {
-      _notifications = [];
+      if (revision != _alertRevision) return;
+      if (task.reminderTime?.isAfter(now) == true) {
+        wanted.add(id + 1);
+        await scheduleTaskReminder(
+          task.id,
+          task.title,
+          task.reminderTime!,
+          record: false,
+        );
+      }
+    }
+    for (final entry in pending) {
+      if (revision != _alertRevision) return;
+      if ((entry.title == 'Task Due Now' || entry.title == 'Task Reminder') &&
+          !wanted.contains(entry.id)) {
+        await _localNotifications.cancel(entry.id);
+      }
+    }
+  }
+
+  Future<void> suspendAccountAlerts() =>
+      _queueAlertWork((_) => _localNotifications.cancelAll());
+
+  void reloadForOwner() {
+    _notifications = [];
+    _loadNotifications();
+  }
+
+  void _loadNotifications() {
+    final jsonString = _prefs?.getString('notifications');
+    if (jsonString != null) {
+      final jsonList = jsonDecode(jsonString) as List<dynamic>;
+      _notifications = jsonList
+          .map((e) => NotificationItem.fromJson(e as Map<String, dynamic>))
+          .toList();
     }
   }
 
@@ -263,7 +256,6 @@ class NotificationService {
     tz.TZDateTime when,
     NotificationDetails details,
   ) async {
-    if (!PlatformCapabilities.hasLocalNotifications) return;
     try {
       await _localNotifications.zonedSchedule(
         id,
@@ -294,87 +286,99 @@ class NotificationService {
   Future<void> scheduleTaskNotification(
     String taskId,
     String taskTitle,
-    DateTime dueTime,
-  ) async {
-    if (PlatformCapabilities.hasLocalNotifications && !dueTime.isBefore(DateTime.now())) {
-      final notificationId = await _allocateNotificationId('due:$taskId');
-      await _zonedScheduleWithFallback(
-        notificationId,
-        'Task Due Now',
-        taskTitle,
-        tz.TZDateTime.from(dueTime, tz.local),
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            'task_reminders',
-            'Task Reminders',
-            channelDescription: 'Notifications for task due times',
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
-            enableVibration: true,
-            enableLights: true,
-            styleInformation: BigTextStyleInformation(taskTitle),
-          ),
-          iOS: const DarwinNotificationDetails(
-            presentAlert: true,
-            presentBadge: true,
-            presentSound: true,
-          ),
+    DateTime dueTime, {
+    bool record = true,
+  }) async {
+    if (dueTime.isBefore(DateTime.now())) return;
+
+    final notificationId = taskId.hashCode.abs() % 2147483647;
+
+    await _zonedScheduleWithFallback(
+      notificationId,
+      'Task Due Now',
+      taskTitle,
+      tz.TZDateTime.from(dueTime, tz.local),
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'task_reminders',
+          'Task Reminders',
+          channelDescription: 'Notifications for task due times',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+          enableVibration: true,
+          enableLights: true,
+          styleInformation: BigTextStyleInformation(''),
         ),
-      );
-    }
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+    );
+
+    if (!record) return;
+    await addNotification(
+      title: 'Task Due Now',
+      body: taskTitle,
+      type: 'task_due',
+      data: {'taskId': taskId, 'dueTime': dueTime.toIso8601String()},
+    );
   }
 
   Future<void> cancelTaskNotification(String taskId) async {
-    await _ensureIdsLoaded();
-    final id = _notificationIds['due:$taskId'];
-    await _cancelScheduled(taskId.hashCode.abs() % _maxNotificationId);
-    if (id != null) await _cancelScheduled(id);
-    await _releaseNotificationId('due:$taskId');
+    try {
+      final notificationId = taskId.hashCode.abs() % 2147483647;
+      await _localNotifications.cancel(notificationId);
+    } catch (_) {}
+  }
+
+  Future<void> cancelTaskReminder(String taskId) async {
+    await _localNotifications.cancel((taskId.hashCode.abs() % 2147483647) + 1);
   }
 
   Future<void> scheduleTaskReminder(
     String taskId,
     String taskTitle,
-    DateTime reminderTime,
-  ) async {
-    if (PlatformCapabilities.hasLocalNotifications && !reminderTime.isBefore(DateTime.now())) {
-      final notificationId = await _allocateNotificationId('reminder:$taskId');
-      await _zonedScheduleWithFallback(
-        notificationId,
-        'Task Reminder',
-        taskTitle,
-        tz.TZDateTime.from(reminderTime, tz.local),
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            'task_reminders',
-            'Task Reminders',
-            channelDescription: 'Notifications for task due times',
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
-            enableVibration: true,
-            enableLights: true,
-            styleInformation: BigTextStyleInformation(taskTitle),
-          ),
-          iOS: DarwinNotificationDetails(
-            presentAlert: true,
-            presentBadge: true,
-            presentSound: true,
-          ),
-        ),
-      );
-    }
-  }
+    DateTime reminderTime, {
+    bool record = true,
+  }) async {
+    if (reminderTime.isBefore(DateTime.now())) return;
 
-  Future<void> cancelTaskReminder(String taskId) async {
-    await _ensureIdsLoaded();
-    final id = _notificationIds['reminder:$taskId'];
-    await _cancelScheduled(
-      (taskId.hashCode.abs() % _maxNotificationId) + 1,
+    final notificationId = (taskId.hashCode.abs() % 2147483647) + 1;
+
+    await _zonedScheduleWithFallback(
+      notificationId,
+      'Task Reminder',
+      taskTitle,
+      tz.TZDateTime.from(reminderTime, tz.local),
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'task_reminders',
+          'Task Reminders',
+          channelDescription: 'Notifications for task due times',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+          enableVibration: true,
+          enableLights: true,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
     );
-    if (id != null) await _cancelScheduled(id);
-    await _releaseNotificationId('reminder:$taskId');
+
+    if (!record) return;
+    await addNotification(
+      title: 'Task Reminder',
+      body: taskTitle,
+      type: 'task_reminder',
+      data: {'taskId': taskId, 'reminderTime': reminderTime.toIso8601String()},
+    );
   }
 
   Future<void> scheduleFocusComplete(
@@ -394,9 +398,9 @@ class NotificationService {
   }
 
   static Future<void> requestPermissionOnce(BuildContext context) async {
-    if (!PlatformCapabilities.hasLocalNotifications) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool('notification_prompt_shown') ?? false) return;
+
     bool alreadyGranted = false;
     try {
       final status = await Permission.notification.status;
@@ -404,11 +408,14 @@ class NotificationService {
     } catch (_) {
       return;
     }
+
     if (alreadyGranted) {
       await prefs.setBool('notification_prompt_shown', true);
       return;
     }
+
     if (!context.mounted) return;
+
     final enable = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -474,12 +481,14 @@ class NotificationService {
         ],
       ),
     );
+
     if (enable == true) {
       try {
         await Permission.notification.request();
         await Permission.scheduleExactAlarm.request();
       } catch (_) {}
     }
+
     await prefs.setBool('notification_prompt_shown', true);
   }
 }

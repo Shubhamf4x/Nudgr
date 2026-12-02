@@ -1,70 +1,59 @@
-import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+import '../../core/services/profile_photo.dart';
+import '../../core/services/sync_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/constants/color_constants.dart';
-import '../../core/platform/platform_capabilities.dart';
-import '../../core/services/update_service.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../core/utils/responsive.dart';
+import '../../core/constants/color_constants.dart';
+import '../../core/services/update_service.dart';
 import '../../shared/providers/sync_provider.dart';
-import '../../shared/widgets/profile_image.dart';
 import '../auth/auth_provider.dart';
 import '../auth/login_screen.dart';
 import '../settings/settings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String? _localImagePath;
+  ImageProvider? _localImage;
   final ImagePicker _picker = ImagePicker();
+
   @override
   void initState() {
     super.initState();
-    _loadSavedImage();
+    _localImage = ProfilePhoto.image;
+    ProfilePhoto.notifier.addListener(_refreshPhoto);
   }
 
-  Future<void> _loadSavedImage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedPath = prefs.getString('profile_image_path');
-    if (savedPath == null) return;
-    if (PlatformCapabilities.isWeb && savedPath.startsWith('blob:')) {
-      await prefs.remove('profile_image_path');
-      return;
-    }
-    if (mounted) {
-      setState(() => _localImagePath = savedPath);
-    }
-  }
+  void _refreshPhoto() => setState(() => _localImage = ProfilePhoto.image);
 
-  Future<String> _toPersistableImage(String cropped) async {
-    if (!PlatformCapabilities.isWeb || cropped.startsWith('data:')) {
-      return cropped;
-    }
-    final bytes = await XFile(cropped).readAsBytes();
-    return 'data:image/jpeg;base64,${base64Encode(bytes)}';
-  }
-
-  Future<void> _saveImagePath(String path) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('profile_image_path', path);
+  @override
+  void dispose() {
+    ProfilePhoto.notifier.removeListener(_refreshPhoto);
+    super.dispose();
   }
 
   Future<void> _removeSavedImage() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('profile_image_path');
-    _localImagePath = null;
-    if (mounted) setState(() {});
+    try {
+      await ProfilePhoto.edit(null);
+      unawaited(SyncService.getInstance().fullSync());
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not remove the photo. Try again.')));
+      }
+    }
   }
 
   Future<void> _pickImage() async {
@@ -100,7 +89,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ListTile(
                 leading: Icon(
                   Icons.camera_alt_rounded,
-                  color: ColorConstants.primary,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 title: Text(
                   'Camera',
@@ -111,7 +100,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ListTile(
                 leading: Icon(
                   Icons.photo_library_rounded,
-                  color: ColorConstants.primary,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 title: Text(
                   'Gallery',
@@ -119,7 +108,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 onTap: () => Navigator.pop(context, ImageSource.gallery),
               ),
-              if (_localImagePath != null)
+              if (_localImage != null)
                 ListTile(
                   leading: const Icon(
                     Icons.delete_rounded,
@@ -142,7 +131,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
+
     if (source == null) return;
+
     final picked = await _picker.pickImage(
       source: source,
       maxWidth: 800,
@@ -150,57 +141,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       imageQuality: 85,
     );
     if (picked == null || !mounted) return;
-    final croppedRaw = await _cropImage(picked.path);
-    if (croppedRaw == null) return;
-    if (!mounted) return;
-    final String cropped;
+
+    final cropped = await _cropImage(picked.path);
+    if (cropped == null || !mounted) return;
     try {
-      cropped = await _toPersistableImage(croppedRaw);
+      final bytes = await File(cropped).readAsBytes();
+      if (!mounted) return;
+      await ProfilePhoto.edit(bytes);
+      unawaited(SyncService.getInstance().fullSync());
     } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).cardTheme.color,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Confirm Photo',
-          style: AppTextStyles.googleSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        content: ClipOval(
-          child: Image(
-            image: profileImageProvider(cropped)!,
-            width: 150,
-            height: 150,
-            fit: BoxFit.cover,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              'Cancel',
-              style: AppTextStyles.googleSans(color: Colors.grey),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'Use Photo',
-              style: AppTextStyles.googleSans(color: ColorConstants.primary),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      setState(() => _localImagePath = cropped);
-      await _saveImagePath(cropped);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t save the profile photo. Try again.')),
+        );
+      }
     }
   }
 
@@ -211,12 +165,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
         compressFormat: ImageCompressFormat.jpg,
         compressQuality: 85,
+        maxWidth: 384,
+        maxHeight: 384,
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: 'Crop Photo',
-            toolbarColor: ColorConstants.primary,
+            toolbarColor: Theme.of(context).colorScheme.primary,
             toolbarWidgetColor: Colors.white,
-            activeControlsWidgetColor: ColorConstants.primary,
+            activeControlsWidgetColor: Theme.of(context).colorScheme.primary,
             initAspectRatio: CropAspectRatioPreset.original,
             cropStyle: CropStyle.circle,
             lockAspectRatio: true,
@@ -232,7 +188,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       return cropped?.path;
     } catch (_) {
-      return sourcePath;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t crop the photo. Try again.')),
+        );
+      }
+      return null;
     }
   }
 
@@ -243,26 +204,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Selector<AuthProvider, dynamic>(
           selector: (_, auth) => auth.user,
           builder: (context, user, _) {
-            return ResponsiveContent(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
-                ),
-                child: Column(
-                  children: [
-                    _buildAvatar(user),
-                    const SizedBox(height: 20),
-                    _buildUserInfo(user),
-                    const SizedBox(height: 20),
-                    _buildSyncStatus(context),
-                    const SizedBox(height: 28),
-                    _buildMenuItems(context),
-                    const SizedBox(height: 16),
-                    _buildSignOutButton(context, context.read<AuthProvider>()),
-                    const SizedBox(height: 24),
-                  ],
-                ),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Column(
+                children: [
+                  _buildAvatar(user),
+                  const SizedBox(height: 20),
+                  _buildUserInfo(user),
+                  const SizedBox(height: 20),
+                  _buildSyncStatus(context),
+                  const SizedBox(height: 28),
+                  _buildMenuItems(context),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () async {
+                      final auth = context.read<AuthProvider>();
+                      final yes = await showDialog<bool>(
+                        context: context,
+                        builder: (dialog) => AlertDialog(
+                          title: const Text('Delete account?'),
+                          content: const Text(
+                            'This permanently deletes your account and its saved data.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialog, false),
+                              child: const Text('Cancel'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialog, true),
+                              child: const Text('Delete account'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (yes != true) return;
+                      final done = await auth.deleteAccount();
+                      if (!done && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              auth.error ?? 'Sign in again and retry.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Delete account'),
+                  ),
+                  _buildSignOutButton(context, context.read<AuthProvider>()),
+                  const SizedBox(height: 24),
+                ],
               ),
             );
           },
@@ -272,10 +264,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildAvatar(dynamic user) {
-    final hasImage = _localImagePath != null;
-    final displayName = (user?.displayName as String?)?.trim() ?? '';
-    final initial = (displayName.isNotEmpty ? displayName : 'U')[0]
-        .toUpperCase();
+    final hasImage = _localImage != null;
+    final initial = (user?.displayName ?? 'U')[0].toUpperCase();
+
     return Stack(
       alignment: Alignment.bottomRight,
       children: [
@@ -286,8 +277,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             shape: BoxShape.circle,
             gradient: LinearGradient(
               colors: [
-                ColorConstants.primary,
-                ColorConstants.primary.withValues(alpha: 0.7),
+                Theme.of(context).colorScheme.primary,
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -299,7 +290,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             backgroundColor: Colors.grey.shade800,
             backgroundImage: hasImage
                 ? ResizeImage(
-                    profileImageProvider(_localImagePath)!,
+                    _localImage!,
                     width: 220,
                     height: 220,
                     policy: ResizeImagePolicy.exact,
@@ -333,7 +324,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: const EdgeInsets.all(6),
             child: Container(
               decoration: BoxDecoration(
-                color: ColorConstants.primary,
+                color: Theme.of(context).colorScheme.primary,
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -353,6 +344,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         user?.username ??
         user?.displayName?.toLowerCase().replaceAll(' ', '') ??
         'user';
+
     return Column(
       children: [
         Text(
@@ -367,7 +359,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           '@$username',
           style: AppTextStyles.googleSans(
             fontSize: 15,
-            color: ColorConstants.primary,
+            color: Theme.of(context).colorScheme.primary,
           ),
         ),
       ],
@@ -417,9 +409,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ? Icons.cloud_done_rounded
                         : Icons.cloud_off_rounded,
                     color: !cloudEnabled
-                        ? ColorConstants.primary
+                        ? Theme.of(context).colorScheme.primary
                         : data.isOnline
-                        ? const Color(0xFF4CAF50)
+                        ? const Color(0xFF67846A)
                         : Colors.grey,
                     size: 20,
                   ),
@@ -443,7 +435,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     IconButton(
                       icon: Icon(
                         Icons.sync_rounded,
-                        color: ColorConstants.primary,
+                        color: Theme.of(context).colorScheme.primary,
                         size: 22,
                       ),
                       onPressed: data.isOnline ? () => sync.syncNow() : null,
@@ -469,9 +461,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: !cloudEnabled
-                          ? ColorConstants.primary
+                          ? Theme.of(context).colorScheme.primary
                           : data.isOnline
-                          ? const Color(0xFF4CAF50)
+                          ? const Color(0xFF67846A)
                           : Colors.grey,
                     ),
                   ),
@@ -513,7 +505,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: AppTextStyles.googleSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: const Color(0xFFFF9800),
+                          color: const Color(0xFF946F3F),
                         ),
                       ),
                     ],
@@ -527,7 +519,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Icon(
                         Icons.warning_amber_rounded,
                         size: 14,
-                        color: const Color(0xFFFF9800),
+                        color: const Color(0xFF946F3F),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -536,7 +528,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           style: AppTextStyles.googleSans(
                             fontSize: 12,
                             height: 1.4,
-                            color: const Color(0xFFFF9800),
+                            color: const Color(0xFF946F3F),
                           ),
                         ),
                       ),
@@ -565,7 +557,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _MenuItem(
         icon: Icons.settings_rounded,
         title: 'Settings',
-        color: const Color(0xFF2196F3),
+        color: const Color(0xFF688383),
         onTap: () {
           Navigator.push(
             context,
@@ -576,22 +568,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _MenuItem(
         icon: Icons.download_rounded,
         title: 'Check for updates',
-        color: const Color(0xFF009688),
-        onTap: () => _checkForUpdates(),
+        color: const Color(0xFF6A857B),
+        onTap: _checkForUpdates,
       ),
       _MenuItem(
         icon: Icons.help_outline_rounded,
         title: 'About Nudgr',
-        color: const Color(0xFF2196F3),
+        color: const Color(0xFF688383),
         onTap: () => _showAboutNudgr(),
       ),
-      _MenuItem(
-        icon: Icons.delete_forever_rounded,
-        title: 'Delete account',
-        color: ColorConstants.error,
-        onTap: () => _confirmDeleteAccount(context),
-      ),
     ];
+
     return Column(
       children: items.map((item) => _buildMenuItemCard(context, item)).toList(),
     );
@@ -649,249 +636,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   bool _isCheckingUpdates = false;
+
   Future<void> _showAboutNudgr() async {
-    String versionText = '';
+    String? version;
     try {
       final info = await PackageInfo.fromPlatform();
-      versionText = '  v${info.version}';
+      version = 'Version ${info.version} (build ${info.buildNumber})';
     } catch (_) {}
     if (!mounted) return;
-    showDialog(
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).cardTheme.color,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: ColorConstants.primary.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Text(
-                  'N',
-                  style: AppTextStyles.googleSans(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: ColorConstants.primary,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Nudgr',
-                  style: AppTextStyles.googleSans(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  'Focus. Organize. Grow.$versionText',
-                  style: AppTextStyles.googleSans(
-                    fontSize: 12,
-                    color: Colors.grey,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Nudgr is an all-in-one productivity and communication app that keeps your data on your device first.',
-                style: AppTextStyles.googleSans(
-                  fontSize: 14,
-                  height: 1.5,
-                  color: Theme.of(context).textTheme.bodySmall?.color,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _aboutPoint(
-                Icons.check_circle_outline_rounded,
-                'Tasks with priorities, due dates, subtasks and reminders',
-              ),
-              _aboutPoint(
-                Icons.sticky_note_2_outlined,
-                'Notes with rich text formatting and pinning',
-              ),
-              _aboutPoint(
-                Icons.timer_outlined,
-                'Focus timer with session history',
-              ),
-              _aboutPoint(
-                Icons.directions_walk_rounded,
-                'Automatic step tracking with daily goals',
-              ),
-              _aboutPoint(
-                Icons.calendar_month_outlined,
-                'Calendar view of your scheduled tasks',
-              ),
-              _aboutPoint(
-                Icons.public_outlined,
-                'World clock with real time zones',
-              ),
-              _aboutPoint(
-                Icons.bluetooth_rounded,
-                'Offline chat with nearby devices over Bluetooth',
-              ),
-              _aboutPoint(
-                Icons.cloud_done_outlined,
-                'Optional cloud sync with your Google account',
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'No ads. No trackers. Your notes, tasks and history stay private.',
-                style: AppTextStyles.googleSans(
-                  fontSize: 12.5,
-                  color: Colors.grey,
-                ).copyWith(fontStyle: FontStyle.italic),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'made by woods',
-                style: AppTextStyles.googleSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ColorConstants.primary,
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (dialog) => AlertDialog(
+        title: const Text('About Nudgr'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Plan tasks, keep notes and make time for focused work. Track steps and meals alongside your daily schedule.'),
+          if (version != null) ...[const SizedBox(height: 12), Text(version, style: Theme.of(dialog).textTheme.bodySmall)],
+        ]),
         actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _checkForUpdates();
-            },
-            child: Text(
-              'Check for updates',
-              style: AppTextStyles.googleSans(color: ColorConstants.primary),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Close',
-              style: AppTextStyles.googleSans(color: Colors.grey),
-            ),
-          ),
+          TextButton(onPressed: () { Navigator.pop(dialog); _checkForUpdates(); }, child: const Text('Check for updates')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close')),
         ],
       ),
-    );
-  }
-
-  Widget _aboutPoint(IconData icon, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 16, color: ColorConstants.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: AppTextStyles.googleSans(
-                fontSize: 13,
-                height: 1.4,
-                color: Theme.of(context).textTheme.bodySmall?.color,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmDeleteAccount(BuildContext context) async {
-    final auth = context.read<AuthProvider>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).cardTheme.color,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Delete Account',
-          style: AppTextStyles.googleSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        content: Text(
-          'This permanently removes your account and cloud data. '
-          'Notes, tasks, focus history and steps on this device are '
-          'erased too. This cannot be undone.',
-          style: AppTextStyles.googleSans(fontSize: 15, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              'Cancel',
-              style: AppTextStyles.googleSans(color: Colors.grey),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'Delete',
-              style: AppTextStyles.googleSans(color: ColorConstants.error),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    final success = await auth.deleteAccount();
-    if (!success) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            auth.error ?? 'Could not delete your account. Try again later.',
-          ),
-          backgroundColor: ColorConstants.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-    if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
     );
   }
 
   Future<void> _checkForUpdates() async {
     if (_isCheckingUpdates) return;
     setState(() => _isCheckingUpdates = true);
+
     final result = await UpdateService.checkForUpdate();
+
     if (!mounted) return;
     setState(() => _isCheckingUpdates = false);
+
     if (result is UpdateAvailable) {
       _showUpdateDialog(result);
     } else if (result is UpdateUpToDate) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'You are on the latest version (v${result.currentVersion}).',
+            'No newer release is available (installed v${result.currentVersion}).',
             style: AppTextStyles.googleSans(color: Colors.white),
           ),
-          backgroundColor: const Color(0xFF4CAF50),
+          backgroundColor: const Color(0xFF67846A),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -913,6 +700,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final notes = update.releaseNotes.trim().isEmpty
         ? null
         : update.releaseNotes.trim();
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -924,12 +712,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: ColorConstants.primary.withValues(alpha: 0.15),
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.system_update_rounded,
-                color: ColorConstants.primary,
+                color: Theme.of(context).colorScheme.primary,
                 size: 22,
               ),
             ),
@@ -962,7 +750,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: AppTextStyles.googleSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: ColorConstants.primary,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
             if (notes != null) ...[
@@ -998,11 +786,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             },
             icon: const Icon(Icons.download_rounded, size: 18),
             label: Text(
-              'Download',
+              update.isApk ? 'Download APK' : 'View release',
               style: AppTextStyles.googleSans(fontWeight: FontWeight.w600),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: ColorConstants.primary,
+              backgroundColor: Theme.of(context).colorScheme.primary,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
@@ -1089,7 +877,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           );
           if (confirmed == true && context.mounted) {
-            await auth.logout();
+            try {
+              await auth.logout();
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Sign out failed: $e')));
+              }
+              return;
+            }
             if (context.mounted) {
               Navigator.pushAndRemoveUntil(
                 context,
@@ -1124,6 +921,7 @@ class _MenuItem {
   final String title;
   final Color color;
   final VoidCallback onTap;
+
   const _MenuItem({
     required this.icon,
     required this.title,

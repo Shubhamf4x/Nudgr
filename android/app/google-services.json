@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "363358004031-0p958gi81dc5o1cd6hnu2rotkmhi53fv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nudgr.nudgr",
+            "certificate_hash": "6e7757f9a7e35e3750b09718ba744985cd2f61d9"
+          }
+        },
+        {
           "client_id": "363358004031-1q4eu5eeon3f0rmdjanstjuk6g7aniam.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

@@ -19,7 +19,6 @@ Rules were rewritten against the **actual** database structure:
 | `users/{uid}/categories/{categoryId}` | CategoryModel | Owner only, name 1–100, colorIndex 0–100 |
 | `users/{uid}/focus_sessions/{id}` | Focus history | Owner only, durations capped at 1440 min |
 | `users/{uid}/steps/{date}` | Daily step history | Owner only, doc ID must be `YYYY-MM-DD`, `date` field must match doc ID, stepCount 0–1 000 000 |
-| `users/{uid}/conversations/{id}` | Chat metadata | Owner only |
 | `usernames/{username}` | Username → email/uid mapping | **Public read** (required pre-auth by the login flow), writes strictly bound to `request.auth.uid`, doc-ID charset enforced, update can never re-point the mapping at another UID |
 | everything else | — | **Deny all** |
 
@@ -34,9 +33,9 @@ Enforced security properties:
 
 > Note: the client writes full model JSON via `set(merge: true)`, so rules validate the *resulting merged document*. The rules were written to match exactly this write pattern so the existing sync architecture keeps working unchanged.
 
-### Storage
+### storage.rules (new)
 
-The app does **not** use Firebase Storage (profile photos are stored on-device) and `storage.rules` was removed from the repo. Storage is not configured in `firebase.json`, and no client code references it, so all Storage access is denied by the platform default.
+The app currently does **not** use Firebase Storage (profile photos are stored on-device), so all client Storage access is denied by default. A ready-to-enable owner-scoped template (`users/{uid}/profile/*`, images only, < 5 MiB) is included for future use.
 
 ### App Check (Android)
 
@@ -67,12 +66,14 @@ The rules files are in the repo root; deploy them to the Firebase project (`nudg
 ```bash
 # one-time, if not configured yet
 firebase init firestore   # select existing project, keep existing firestore.rules
+firebase init storage     # optional, selects storage.rules
 
 # deploy
 firebase deploy --only firestore:rules
+firebase deploy --only storage
 ```
 
-Or paste `firestore.rules` into the Firebase console → Firestore → Rules → Publish. Deploying rules requires no app update and applies immediately to existing and new clients.
+Or paste `firestore.rules` / `storage.rules` into the Firebase console → Firestore / Storage → Rules → Publish. Deploying rules requires no app update and applies immediately to existing and new clients.
 
 ### Enabling App Check (recommended sequence)
 
@@ -139,7 +140,7 @@ firebase emulators:exec --only firestore "npm test"
 
 1. **Notes grid layout fixed** (`lib/features/notes/notes_screen.dart`): the masonry `SizedBox` was wider than the viewport by the horizontal padding (40 px), clipping the cards' right border. Grid width is now viewport − padding, columns recomputed accordingly, plus bottom padding so the FAB never covers the last row.
 2. **Focus statistics removed** from the Profile page menu.
-3. Fixed pre-existing compile errors (`const` misuse of non-const `ColorConstants.primary` in `app_theme.dart`, `loading_widget.dart`, `chat_list_screen.dart`, `chat_screen.dart`) and replaced the stale `test/widget_test.dart` with working unit tests.
+3. Fixed pre-existing compile errors (`const` misuse of non-const `ColorConstants.primary` in `app_theme.dart`, `loading_widget.dart`) and replaced the stale `test/widget_test.dart` with working unit tests.
 4. `flutter analyze`: 0 errors. `flutter test`: 9/9 passed.
 
 ## 6. APK

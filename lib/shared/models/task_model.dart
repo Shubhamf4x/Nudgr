@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+const _omitted = Object();
+
 class SubTaskModel extends Equatable {
   final String id;
   final String title;
@@ -138,18 +140,18 @@ class TaskModel extends Equatable {
   TaskModel copyWith({
     String? id,
     String? title,
-    String? description,
-    String? categoryId,
-    String? categoryName,
+    Object? description = _omitted,
+    Object? categoryId = _omitted,
+    Object? categoryName = _omitted,
     String? priority,
-    DateTime? dueDate,
-    DateTime? dueTime,
+    Object? dueDate = _omitted,
+    Object? dueTime = _omitted,
     bool? isCompleted,
     bool? isRecurring,
-    String? recurrencePattern,
+    Object? recurrencePattern = _omitted,
     List<String>? tags,
     List<SubTaskModel>? subtasks,
-    DateTime? reminderTime,
+    Object? reminderTime = _omitted,
     String? userId,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -159,18 +161,28 @@ class TaskModel extends Equatable {
   }) => TaskModel(
     id: id ?? this.id,
     title: title ?? this.title,
-    description: description ?? this.description,
-    categoryId: categoryId ?? this.categoryId,
-    categoryName: categoryName ?? this.categoryName,
+    description: identical(description, _omitted)
+        ? this.description
+        : description as String?,
+    categoryId: identical(categoryId, _omitted)
+        ? this.categoryId
+        : categoryId as String?,
+    categoryName: identical(categoryName, _omitted)
+        ? this.categoryName
+        : categoryName as String?,
     priority: priority ?? this.priority,
-    dueDate: dueDate ?? this.dueDate,
-    dueTime: dueTime ?? this.dueTime,
+    dueDate: identical(dueDate, _omitted) ? this.dueDate : dueDate as DateTime?,
+    dueTime: identical(dueTime, _omitted) ? this.dueTime : dueTime as DateTime?,
     isCompleted: isCompleted ?? this.isCompleted,
     isRecurring: isRecurring ?? this.isRecurring,
-    recurrencePattern: recurrencePattern ?? this.recurrencePattern,
+    recurrencePattern: identical(recurrencePattern, _omitted)
+        ? this.recurrencePattern
+        : recurrencePattern as String?,
     tags: tags ?? this.tags,
     subtasks: subtasks ?? this.subtasks,
-    reminderTime: reminderTime ?? this.reminderTime,
+    reminderTime: identical(reminderTime, _omitted)
+        ? this.reminderTime
+        : reminderTime as DateTime?,
     userId: userId ?? this.userId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -188,9 +200,9 @@ extension TaskRecurrence on TaskModel {
     final dateOnly = DateTime(base.year, base.month, base.day);
     switch (recurrencePattern) {
       case 'daily':
-        return dateOnly.add(const Duration(days: 1));
+        return DateTime(base.year, base.month, base.day + 1);
       case 'weekly':
-        return dateOnly.add(const Duration(days: 7));
+        return DateTime(base.year, base.month, base.day + 7);
       case 'monthly':
         final nextMonthAnchor = DateTime(base.year, base.month + 1);
         final lastDay = DateTime(
@@ -225,7 +237,15 @@ extension TaskRecurrence on TaskModel {
       categoryName: categoryName,
       priority: priority,
       dueDate: nextDate,
-      dueTime: dueTime,
+      dueTime: dueTime == null
+          ? null
+          : DateTime(
+              nextDate.year,
+              nextDate.month,
+              nextDate.day,
+              dueTime!.hour,
+              dueTime!.minute,
+            ),
       isCompleted: false,
       isRecurring: isRecurring,
       recurrencePattern: recurrencePattern,

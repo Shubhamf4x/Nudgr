@@ -1,31 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
-
-import '../../core/platform/platform_capabilities.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../core/utils/responsive.dart';
-import '../../shared/widgets/platform_unavailable.dart';
-import '../../core/constants/color_constants.dart';
 import '../../shared/models/step_model.dart';
 import 'steps_provider.dart';
 
 class StepsScreen extends StatefulWidget {
   const StepsScreen({super.key});
+
   @override
   State<StepsScreen> createState() => _StepsScreenState();
 }
 
-class _StepsScreenState extends State<StepsScreen>
-    with SingleTickerProviderStateMixin {
+class _StepsScreenState extends State<StepsScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
   CalendarFormat _calendarFormat = CalendarFormat.month;
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
@@ -33,13 +30,20 @@ class _StepsScreenState extends State<StepsScreen>
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.05).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<StepsProvider>().initialize();
+      if (mounted) context.read<StepsProvider>().initialize();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) context.read<StepsProvider>().initialize();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pulseController.dispose();
     super.dispose();
   }
@@ -47,104 +51,89 @@ class _StepsScreenState extends State<StepsScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: ResponsiveContent(
-          wide: true,
-          child: Consumer<StepsProvider>(
-            builder: (context, provider, _) {
-              if (provider.state.isTracking) {
-                if (!_pulseController.isAnimating) {
-                  _pulseController.repeat(reverse: true);
-                }
-              } else if (_pulseController.isAnimating) {
-                _pulseController.stop();
+        child: Consumer<StepsProvider>(
+          builder: (context, provider, _) {
+            if (provider.state.isTracking) {
+              if (!_pulseController.isAnimating) {
+                _pulseController.repeat(reverse: true);
               }
-              if (provider.state.isLoading) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (!provider.state.hasSensor) {
-                return _buildNoSensorState(theme);
-              }
-              if (!provider.state.hasPermission) {
-                return _buildNoPermissionState(provider, theme);
-              }
-              return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 16),
-                    Text(
-                      'Steps',
-                      style: AppTextStyles.googleSans(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        color: theme.textTheme.titleLarge?.color,
-                      ),
+            } else if (_pulseController.isAnimating) {
+              _pulseController.stop();
+            }
+            if (provider.state.isLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            if (!provider.state.hasSensor) {
+              return _buildNoSensorState(theme);
+            }
+
+            if (!provider.state.hasPermission) {
+              return _buildNoPermissionState(provider, theme);
+            }
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 16),
+                  Text(
+                    'Steps',
+                    style: AppTextStyles.googleSans(
+                      fontSize: AppTextStyles.pageTitleSize(context),
+                      fontWeight: FontWeight.w700,
+                      color: theme.textTheme.titleLarge?.color,
                     ),
-                    const SizedBox(height: 24),
-                    _buildStepCounter(provider, theme),
-                    const SizedBox(height: 24),
-                    _buildStepHistory(provider, theme),
-                    const SizedBox(height: 24),
-                    _buildCalendarSection(provider, theme),
-                    const SizedBox(height: 100),
-                  ],
-                ),
-              );
-            },
-          ),
+                  ),
+                  const SizedBox(height: 24),
+                  if (!provider.notificationVisible)
+                    ListTile(title: const Text('Show live steps in notifications'),
+                      trailing: TextButton(onPressed: provider.enableNotification, child: const Text('Enable'))),
+                  _buildStepCounter(provider, theme),
+                  const SizedBox(height: 24),
+                  _buildStepHistory(provider, theme),
+                  const SizedBox(height: 24),
+                  _buildCalendarSection(provider, theme),
+                  const SizedBox(height: 100),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
   Widget _buildNoSensorState(ThemeData theme) {
-    if (!PlatformCapabilities.hasStepSensor) {
-      return CenteredScrollable(
-        padding: const EdgeInsets.all(32),
-        child: PlatformUnavailable(
-          icon: Icons.directions_walk_rounded,
-          feature: 'Step counting',
-          detail:
-              'A hardware step counter is read through the Android sensor '
-              'APIs. Browsers and iOS do not expose it, so Nudgr cannot count '
-              'steps on ${PlatformCapabilities.platformName}.',
-          alternative:
-              'Any step history already synced to your account is still '
-              'available on Android, and the rest of the app works normally.',
-        ),
-      );
-    }
-    return CenteredScrollable(
-      padding: const EdgeInsets.all(40),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.directions_walk_rounded,
-            size: 64,
-            color: Colors.grey.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Step Counting',
-            style: AppTextStyles.googleSans(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: theme.textTheme.titleLarge?.color,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.directions_walk_rounded, size: 64, color: Colors.grey.withValues(alpha: 0.5)),
+            const SizedBox(height: 20),
+            Text(
+              'Step Counting',
+              style: AppTextStyles.googleSans(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: theme.textTheme.titleLarge?.color,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'This device has no step counter sensor.',
-            style: AppTextStyles.googleSans(fontSize: 14, color: Colors.grey),
-            textAlign: TextAlign.center,
-          ),
-        ],
+            const SizedBox(height: 12),
+            Text(
+              'Step counting isn\'t available\non this device.',
+              style: AppTextStyles.googleSans(fontSize: 14, color: Colors.grey),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -156,11 +145,7 @@ class _StepsScreenState extends State<StepsScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.health_and_safety_rounded,
-              size: 64,
-              color: ColorConstants.primary.withValues(alpha: 0.5),
-            ),
+            Icon(Icons.health_and_safety_rounded, size: 64, color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5)),
             const SizedBox(height: 20),
             Text(
               'Step Tracking',
@@ -188,19 +173,14 @@ class _StepsScreenState extends State<StepsScreen>
               child: ElevatedButton(
                 onPressed: () => provider.requestPermission(),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: ColorConstants.primary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),
                 child: Text(
                   'Allow',
-                  style: AppTextStyles.googleSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppTextStyles.googleSans(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -215,6 +195,8 @@ class _StepsScreenState extends State<StepsScreen>
     final goal = provider.state.dailyGoal;
     final progress = provider.state.progress;
     final percentage = (progress * 100).toInt();
+    final ringSize = MediaQuery.textScalerOf(context).scale(140).clamp(140.0, 200.0);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(32),
@@ -223,7 +205,7 @@ class _StepsScreenState extends State<StepsScreen>
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: ColorConstants.primary.withValues(alpha: 0.15),
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -240,37 +222,37 @@ class _StepsScreenState extends State<StepsScreen>
               );
             },
             child: SizedBox(
-              width: 140,
-              height: 140,
+              width: ringSize,
+              height: ringSize,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   SizedBox(
-                    width: 140,
-                    height: 140,
+                    width: ringSize,
+                    height: ringSize,
                     child: CircularProgressIndicator(
                       value: progress,
                       strokeWidth: 10,
                       backgroundColor: theme.brightness == Brightness.dark
                           ? Colors.white.withValues(alpha: 0.08)
                           : Colors.grey.shade200,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        ColorConstants.primary,
-                      ),
+                      valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
                       strokeCap: StrokeCap.round,
                     ),
                   ),
                   Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(
                         _formatNumber(steps),
+                        maxLines: 1,
                         style: AppTextStyles.googleSans(
                           fontSize: 36,
                           fontWeight: FontWeight.w700,
                           color: theme.textTheme.titleLarge?.color,
                         ),
-                      ),
+                      ))),
                       Text(
                         'steps today',
                         style: AppTextStyles.googleSans(
@@ -290,35 +272,32 @@ class _StepsScreenState extends State<StepsScreen>
             style: AppTextStyles.googleSans(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: ColorConstants.primary,
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             '${_formatNumber(goal)} steps',
-            style: AppTextStyles.googleSans(fontSize: 12, color: Colors.grey),
+            style: AppTextStyles.googleSans(
+              fontSize: 12,
+              color: Colors.grey,
+            ),
           ),
           const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                provider.state.isTracking
-                    ? Icons.play_arrow_rounded
-                    : Icons.pause_rounded,
+                provider.state.isTracking ? Icons.play_arrow_rounded : Icons.pause_rounded,
                 size: 16,
                 color: provider.state.isTracking ? Colors.green : Colors.orange,
               ),
               const SizedBox(width: 4),
               Text(
-                provider.state.isTracking
-                    ? 'Tracking active'
-                    : 'Tracking paused',
+                provider.state.isTracking ? 'Tracking active' : 'Tracking paused',
                 style: AppTextStyles.googleSans(
                   fontSize: 11,
-                  color: provider.state.isTracking
-                      ? Colors.green
-                      : Colors.orange,
+                  color: provider.state.isTracking ? Colors.green : Colors.orange,
                 ),
               ),
               const SizedBox(width: 12),
@@ -331,12 +310,9 @@ class _StepsScreenState extends State<StepsScreen>
                   }
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: ColorConstants.primary.withValues(alpha: 0.12),
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -344,7 +320,7 @@ class _StepsScreenState extends State<StepsScreen>
                     style: AppTextStyles.googleSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: ColorConstants.primary,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                 ),
@@ -352,26 +328,12 @@ class _StepsScreenState extends State<StepsScreen>
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(
-                height: 24,
-                child: Switch(
-                  value: provider.notificationsEnabled,
-                  onChanged: (value) => provider.toggleNotifications(value),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Notify when the daily step goal is reached',
-                style: AppTextStyles.googleSans(
-                  fontSize: 10,
-                  color: Colors.grey.withValues(alpha: 0.7),
-                ),
-              ),
-            ],
+          Text(
+            'Shows a persistent notification with your progress',
+            style: AppTextStyles.googleSans(
+              fontSize: 10,
+              color: Colors.grey.withValues(alpha: 0.7),
+            ),
           ),
         ],
       ),
@@ -381,7 +343,9 @@ class _StepsScreenState extends State<StepsScreen>
   Widget _buildStepHistory(StepsProvider provider, ThemeData theme) {
     final history = List<StepDayModel>.from(provider.state.history)
       ..sort((a, b) => b.date.compareTo(a.date));
+
     if (history.isEmpty) return const SizedBox.shrink();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -404,6 +368,7 @@ class _StepsScreenState extends State<StepsScreen>
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final recordDate = DateTime(date.year, date.month, date.day);
+
     String label;
     if (recordDate == today) {
       label = 'Today';
@@ -412,6 +377,7 @@ class _StepsScreenState extends State<StepsScreen>
     } else {
       label = '${_monthName(date.month)} ${date.day}';
     }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -435,7 +401,7 @@ class _StepsScreenState extends State<StepsScreen>
             style: AppTextStyles.googleSans(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: ColorConstants.primary,
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
         ],
@@ -483,11 +449,11 @@ class _StepsScreenState extends State<StepsScreen>
             calendarStyle: CalendarStyle(
               outsideDaysVisible: false,
               todayDecoration: BoxDecoration(
-                color: ColorConstants.primary.withValues(alpha: 0.2),
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
                 shape: BoxShape.circle,
               ),
               selectedDecoration: BoxDecoration(
-                color: ColorConstants.primary,
+                color: Theme.of(context).colorScheme.primary,
                 shape: BoxShape.circle,
               ),
               defaultTextStyle: AppTextStyles.googleSans(fontSize: 13),
@@ -504,10 +470,7 @@ class _StepsScreenState extends State<StepsScreen>
                 fontWeight: FontWeight.w600,
               ),
               leftChevronIcon: const Icon(Icons.chevron_left_rounded, size: 20),
-              rightChevronIcon: const Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-              ),
+              rightChevronIcon: const Icon(Icons.chevron_right_rounded, size: 20),
             ),
             calendarBuilders: CalendarBuilders(
               defaultBuilder: (context, day, focusedDay) {
@@ -516,7 +479,7 @@ class _StepsScreenState extends State<StepsScreen>
                   return Container(
                     margin: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: ColorConstants.primary.withValues(alpha: 0.15),
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
                     child: Center(
@@ -531,7 +494,7 @@ class _StepsScreenState extends State<StepsScreen>
                             _formatCountShort(record.stepCount),
                             style: AppTextStyles.googleSans(
                               fontSize: 8,
-                              color: ColorConstants.primary,
+                              color: Theme.of(context).colorScheme.primary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -553,6 +516,7 @@ class _StepsScreenState extends State<StepsScreen>
     final record = provider.getRecordForDate(day);
     final steps = record?.stepCount ?? 0;
     final dateStr = '${_monthName(day.month)} ${day.day}, ${day.year}';
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -560,26 +524,16 @@ class _StepsScreenState extends State<StepsScreen>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           dateStr,
-          style: AppTextStyles.googleSans(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTextStyles.googleSans(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         content: Text(
           steps > 0 ? '${_formatNumber(steps)} steps' : 'No data',
-          style: AppTextStyles.googleSans(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: ColorConstants.primary,
-          ),
+          style: AppTextStyles.googleSans(fontSize: 24, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'OK',
-              style: AppTextStyles.googleSans(color: ColorConstants.primary),
-            ),
+            child: Text('OK', style: AppTextStyles.googleSans(color: Theme.of(context).colorScheme.primary)),
           ),
         ],
       ),
@@ -601,21 +555,8 @@ class _StepsScreenState extends State<StepsScreen>
   }
 
   String _monthName(int month) {
-    const names = [
-      '',
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
+    const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return names[month];
   }
 }
+

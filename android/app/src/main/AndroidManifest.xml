@@ -1,16 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH"/>
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.VIBRATE"/>
     <application
-        android:label="nudgr"
+        android:label="Nudgr"
         android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher">
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -29,14 +33,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service
-            android:name=".StepTrackingService"
-            android:exported="false"
-            android:foregroundServiceType="health"/>
-        <meta-data
-            android:name="flutterEmbedding"
-            android:value="2" />
-    </application>
+            <meta-data
+                android:name="flutterEmbedding"
+                android:value="2" />
+            <activity
+                android:name="com.yalantis.ucrop.UCropActivity"
+                android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+                android:exported="false" />
+            <service
+                android:name=".StepTrackingService"
+                android:exported="false"
+                android:foregroundServiceType="health" />
+        </application>
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>

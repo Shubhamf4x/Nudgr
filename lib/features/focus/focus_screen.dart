@@ -5,19 +5,19 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/color_constants.dart';
 import '../../core/utils/helpers.dart';
-import '../../core/utils/responsive.dart';
 import '../../shared/models/focus_session_model.dart';
 import 'focus_provider.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
+
   @override
   State<FocusScreen> createState() => _FocusScreenState();
 }
 
 class _FocusScreenState extends State<FocusScreen> {
   bool _isBreakMode = false;
-  int? _savedFocusDuration;
+
   @override
   void initState() {
     super.initState();
@@ -27,20 +27,10 @@ class _FocusScreenState extends State<FocusScreen> {
   }
 
   void _onPlay(FocusProvider provider) {
-    if (_isBreakMode && provider.state.status == FocusStatus.idle) {
-      _savedFocusDuration = provider.state.focusDuration;
-      provider.setDurations(focusDuration: provider.state.shortBreak);
-    }
-    provider.start();
+    provider.start(asBreak: _isBreakMode);
   }
 
-  void _onReset(FocusProvider provider) {
-    provider.stop();
-    if (_savedFocusDuration != null) {
-      provider.setDurations(focusDuration: _savedFocusDuration!);
-      _savedFocusDuration = null;
-    }
-  }
+  void _onReset(FocusProvider provider) => provider.stop();
 
   void _onSkip(FocusProvider provider) {
     provider.skip();
@@ -51,6 +41,7 @@ class _FocusScreenState extends State<FocusScreen> {
         ? provider.state.shortBreak
         : provider.state.focusDuration;
     double sliderValue = currentDuration.toDouble();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -67,6 +58,7 @@ class _FocusScreenState extends State<FocusScreen> {
             final displayText = h > 0
                 ? '$h hr${h > 1 ? 's' : ''}${m > 0 ? ' $m min' : ''}'
                 : '$m min';
+
             return Padding(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
               child: Column(
@@ -85,16 +77,16 @@ class _FocusScreenState extends State<FocusScreen> {
                     style: AppTextStyles.googleSans(
                       fontSize: 48,
                       fontWeight: FontWeight.w700,
-                      color: ColorConstants.primary,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                   const SizedBox(height: 24),
                   SliderTheme(
                     data: SliderThemeData(
-                      activeTrackColor: ColorConstants.primary,
+                      activeTrackColor: Theme.of(context).colorScheme.primary,
                       inactiveTrackColor: Colors.white.withValues(alpha: 0.1),
-                      thumbColor: ColorConstants.primary,
-                      overlayColor: ColorConstants.primary.withValues(
+                      thumbColor: Theme.of(context).colorScheme.primary,
+                      overlayColor: Theme.of(context).colorScheme.primary.withValues(
                         alpha: 0.15,
                       ),
                     ),
@@ -154,105 +146,45 @@ class _FocusScreenState extends State<FocusScreen> {
     );
   }
 
-  void _showFocusStats() {
-    final state = context.read<FocusProvider>().state;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Theme.of(dialogContext).cardTheme.color,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Focus statistics',
-          style: AppTextStyles.googleSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildStatRow('Today', '${state.todayFocusMinutes} min'),
-            _buildStatRow('All time', '${state.totalFocusMinutes} min'),
-            _buildStatRow('Sessions completed', '${state.completedSessions}'),
-            _buildStatRow('Current streak', '${state.currentStreak} days'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: AppTextStyles.googleSans(fontSize: 14)),
-          const SizedBox(width: 16),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: AppTextStyles.googleSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: ResponsiveContent(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Focus',
+                    style: AppTextStyles.googleSans(
+                      fontSize: AppTextStyles.pageTitleSize(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () {},
+                    icon: const Icon(Icons.bar_chart_rounded, size: 24),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
                   children: [
-                    Text(
-                      'Focus',
-                      style: AppTextStyles.googleSans(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _showFocusStats,
-                      tooltip: 'Focus statistics',
-                      icon: const Icon(Icons.bar_chart_rounded, size: 24),
-                    ),
+                    _buildMainCard(),
+                    const SizedBox(height: 24),
+                    _buildRecentSessions(),
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    children: [
-                      _buildMainCard(),
-                      const SizedBox(height: 24),
-                      _buildRecentSessions(),
-                      const SizedBox(height: 20),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -269,8 +201,8 @@ class _FocusScreenState extends State<FocusScreen> {
           color: Theme.of(context).dividerTheme.color ?? Colors.grey.shade200,
         ),
       ),
-      child: SizedBox(
-        height: 400,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 400),
         child:
             Selector<
               FocusProvider,
@@ -288,15 +220,17 @@ class _FocusScreenState extends State<FocusScreen> {
                 final isPaused = status == FocusStatus.paused;
                 final isBreakTime = status == FocusStatus.breakTime;
                 final timerActive = isRunning || isPaused || isBreakTime;
+
                 return Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     _buildToggleTabs(timerActive),
                     const SizedBox(height: 16),
                     if (isIdle) ...[
                       _buildDurationChip(),
-                      const Spacer(flex: 2),
+                      const SizedBox(height: 16),
                     ] else
-                      const Spacer(flex: 1),
+                      const SizedBox(height: 8),
                     _buildTimerText(
                       status: data.status,
                       remainingSeconds: data.remainingSeconds,
@@ -309,7 +243,7 @@ class _FocusScreenState extends State<FocusScreen> {
                         color: Theme.of(context).textTheme.bodySmall?.color,
                       ),
                     ),
-                    const Spacer(flex: 3),
+                    const SizedBox(height: 24),
                     _buildControls(
                       provider,
                       isIdle,
@@ -338,8 +272,22 @@ class _FocusScreenState extends State<FocusScreen> {
       ),
       child: Row(
         children: [
-          Expanded(child: _buildTab('Focus', !_isBreakMode, disabled)),
-          Expanded(child: _buildTab('Break', _isBreakMode, disabled)),
+          Expanded(
+            child: _buildTab(
+              'Focus',
+              !(disabled
+                  ? context.read<FocusProvider>().isBreak
+                  : _isBreakMode),
+              disabled,
+            ),
+          ),
+          Expanded(
+            child: _buildTab(
+              'Break',
+              disabled ? context.read<FocusProvider>().isBreak : _isBreakMode,
+              disabled,
+            ),
+          ),
         ],
       ),
     );
@@ -354,7 +302,7 @@ class _FocusScreenState extends State<FocusScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? ColorConstants.primary : Colors.transparent,
+          color: isSelected ? Theme.of(context).colorScheme.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(22),
         ),
         child: Text(
@@ -433,15 +381,17 @@ class _FocusScreenState extends State<FocusScreen> {
       timerText =
           '${(remainingSeconds ~/ 60).toString().padLeft(2, '0')}:${(remainingSeconds % 60).toString().padLeft(2, '0')}';
     }
-    return Text(
+
+    return FittedBox(fit: BoxFit.scaleDown, child: Text(
       timerText,
+      maxLines: 1,
       style: AppTextStyles.googleSans(
         fontSize: 72,
         fontWeight: FontWeight.w700,
         letterSpacing: 2,
         height: 1,
       ),
-    );
+    ));
   }
 
   String _getStatusText(FocusStatus status) {
@@ -473,9 +423,9 @@ class _FocusScreenState extends State<FocusScreen> {
         ),
         GestureDetector(
           onTap: () {
-            if (isIdle || isBreakTime) {
+            if (isIdle) {
               _onPlay(provider);
-            } else if (isRunning) {
+            } else if (isRunning || isBreakTime) {
               provider.pause();
             } else if (isPaused) {
               provider.resume();
@@ -485,19 +435,21 @@ class _FocusScreenState extends State<FocusScreen> {
             width: 72,
             height: 72,
             decoration: BoxDecoration(
-              color: ColorConstants.primary,
+              color: Theme.of(context).colorScheme.primary,
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: ColorConstants.primary.withValues(alpha: 0.3),
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                   blurRadius: 16,
                   offset: const Offset(0, 4),
                 ),
               ],
             ),
             child: Icon(
-              isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              color: Colors.white,
+              isRunning || isBreakTime
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+              color: Theme.of(context).colorScheme.onPrimary,
               size: 36,
             ),
           ),
@@ -531,6 +483,7 @@ class _FocusScreenState extends State<FocusScreen> {
     final m = totalMinutes % 60;
     final focusedTime =
         '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+
     return Text(
       '${provider.state.completedSessions} focus sessions today \u00b7 $focusedTime focused',
       style: AppTextStyles.googleSans(
@@ -548,6 +501,7 @@ class _FocusScreenState extends State<FocusScreen> {
             sessions.where((s) => s.sessionType == 'focus').toList()
               ..sort((a, b) => b.startTime.compareTo(a.startTime));
         final recent = focusSessions.take(10).toList();
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -640,7 +594,7 @@ class _FocusScreenState extends State<FocusScreen> {
                 session.taskTitle!,
                 style: AppTextStyles.googleSans(
                   fontSize: 12,
-                  color: ColorConstants.primary,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
           ],

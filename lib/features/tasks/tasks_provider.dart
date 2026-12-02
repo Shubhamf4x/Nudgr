@@ -91,9 +91,7 @@ class TasksProvider extends ChangeNotifier {
   final Uuid _uuid = const Uuid();
   TasksState _state = const TasksState();
   TasksState get state => _state;
-  Future<void> initialize() async {
-    await loadData();
-  }
+  Future<void> initialize() => loadData();
 
   Future<void> loadData() async {
     _state = _state.copyWith(isLoading: true);
@@ -112,6 +110,7 @@ class TasksProvider extends ChangeNotifier {
     try {
       await NotificationService.getInstance().cancelTaskNotification(task.id);
       await NotificationService.getInstance().cancelTaskReminder(task.id);
+      if (task.isCompleted) return;
       final due = task.dueTime;
       if (due != null && due.isAfter(DateTime.now())) {
         await NotificationService.getInstance().scheduleTaskNotification(
@@ -131,104 +130,93 @@ class TasksProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> addTask(TaskModel task) async {
-    await _db.saveTask(task);
-    await loadData();
-    await _scheduleTaskAlerts(task);
-    _sync.saveTaskToFirestore(task);
-  }
+  Future<void> addTask(TaskModel task) => updateTask(task);
 
   Future<void> updateTask(TaskModel task) async {
-    await _db.saveTask(task);
+    await Future.wait([_db.saveTask(task), _sync.saveTaskToFirestore(task)]);
     await loadData();
     await _scheduleTaskAlerts(task);
-    _sync.saveTaskToFirestore(task);
   }
 
   Future<void> deleteTask(String taskId) async {
-    await _db.deleteTask(taskId);
+    await Future.wait([
+      _db.deleteTask(taskId),
+      _sync.deleteTaskFromFirestore(taskId),
+    ]);
     await loadData();
-    try {
-      await NotificationService.getInstance().cancelTaskNotification(taskId);
-      await NotificationService.getInstance().cancelTaskReminder(taskId);
-    } catch (_) {}
-    _sync.deleteTaskFromFirestore(taskId);
+    final notifications = NotificationService.getInstance();
+    await notifications.cancelTaskNotification(taskId);
+    await notifications.cancelTaskReminder(taskId);
   }
 
   Future<void> toggleTask(TaskModel task) async {
+    final tasks = _db.getTasks();
+    final index = tasks.indexWhere((t) => t.id == task.id);
+    if (index < 0 || tasks[index].isCompleted != task.isCompleted) return;
     final completing = !task.isCompleted;
-    final updated = task.copyWith(
+    final updated = tasks[index].copyWith(
       isCompleted: completing,
       completedAt: completing ? DateTime.now() : null,
       clearCompletedAt: !completing,
       updatedAt: DateTime.now(),
       isSynced: false,
     );
-    await _db.saveTask(updated);
-    TaskModel? nextTask;
-    if (completing && task.isRecurring) {
-      nextTask = task.nextOccurrence(_uuid.v4());
-      if (nextTask != null) {
-        await _db.saveTask(nextTask);
-      }
-    }
+    tasks[index] = updated;
+    final date = updated.nextOccurrenceDate();
+    final next = completing && date != null
+        ? updated.nextOccurrence(
+            _uuid.v5(
+              Namespace.url.value,
+              'nudgr/${task.id}/${date.toIso8601String()}',
+            ),
+          )
+        : null;
+    final insert = next != null && !tasks.any((t) => t.id == next.id);
+    if (insert) tasks.add(next);
+    await Future.wait([
+      _db.saveTasks(tasks),
+      _sync.saveTaskToFirestore(updated),
+      if (insert) _sync.saveTaskToFirestore(next),
+    ]);
     await loadData();
-    try {
-      if (updated.isCompleted) {
-        await NotificationService.getInstance().cancelTaskNotification(
-          updated.id,
-        );
-        await NotificationService.getInstance().cancelTaskReminder(updated.id);
-      } else {
-        await _scheduleTaskAlerts(updated);
-      }
-    } catch (_) {}
-    if (nextTask != null) {
-      await _scheduleTaskAlerts(nextTask);
-      _sync.saveTaskToFirestore(nextTask);
-    }
-    _sync.saveTaskToFirestore(updated);
+    await _scheduleTaskAlerts(updated);
+    if (insert) await _scheduleTaskAlerts(next);
   }
 
   Future<void> toggleSubtask(String taskId, String subtaskId) async {
-    final task = _state.tasks.firstWhere(
-      (t) => t.id == taskId,
-      orElse: () => TaskModel(
-        id: '',
-        title: '',
-        userId: '',
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-      ),
-    );
-    if (task.id.isEmpty) return;
+    final task = _state.tasks.where((t) => t.id == taskId).firstOrNull;
+    if (task == null || task.id.isEmpty) return;
     final subtaskIndex = task.subtasks.indexWhere((s) => s.id == subtaskId);
     if (subtaskIndex < 0) return;
     final updated = task.copyWith(
       subtasks: [
         for (var i = 0; i < task.subtasks.length; i++)
           i == subtaskIndex
-              ? task.subtasks[i].copyWith(isCompleted: !task.subtasks[i].isCompleted)
+              ? task.subtasks[i].copyWith(
+                  isCompleted: !task.subtasks[i].isCompleted,
+                )
               : task.subtasks[i],
       ],
       updatedAt: DateTime.now(),
       isSynced: false,
     );
-    await _db.saveTask(updated);
-    await loadData();
-    _sync.saveTaskToFirestore(updated);
+    await updateTask(updated);
   }
 
   Future<void> addCategory(CategoryModel category) async {
-    await _db.saveCategory(category);
+    await Future.wait([
+      _db.saveCategory(category),
+      _sync.saveCategoryToFirestore(category),
+    ]);
     await loadData();
-    _sync.saveCategoryToFirestore(category);
   }
 
   Future<void> deleteCategory(String categoryId) async {
-    await _db.deleteCategory(categoryId);
+    await Future.wait([
+      _db.deleteCategory(categoryId),
+      _sync.deleteCategoryFromFirestore(categoryId),
+    ]);
     await loadData();
-    _sync.deleteCategoryFromFirestore(categoryId);
   }
 
   void updateFilter({

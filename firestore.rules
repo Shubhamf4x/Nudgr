@@ -70,7 +70,8 @@ service cloud.firestore {
         && request.resource.data.get('preferences', {}) is map
         && request.resource.data.get('statistics', {}) is map;
 
-      allow delete: if isOwner(uid);
+      allow delete: if false;
+
 
       match /tasks/{taskId} {
         allow get, list: if isSyncOwner(uid);
@@ -82,7 +83,7 @@ service cloud.firestore {
           && request.resource.data.title.size() > 0
           && request.resource.data.title.size() <= 500
           && nullableString(request.resource.data.get('description', null), 5000)
-          && request.resource.data.get('priority', 'medium') in ['low', 'medium', 'high', 'urgent']
+          && request.resource.data.get('priority', 'medium') in ['low', 'medium', 'high']
           && request.resource.data.get('isCompleted', false) is bool
           && request.resource.data.get('isRecurring', false) is bool
           && request.resource.data.get('isSynced', true) is bool
@@ -105,7 +106,7 @@ service cloud.firestore {
                   && request.resource.data.title.size() <= 500))
           && nullableString(request.resource.data.get('description', null), 5000)
           && (!('priority' in request.resource.data)
-              || request.resource.data.priority in ['low', 'medium', 'high', 'urgent']);
+              || request.resource.data.priority in ['low', 'medium', 'high']);
 
         allow delete: if isSyncOwner(uid);
       }
@@ -215,20 +216,13 @@ service cloud.firestore {
         allow delete: if isSyncOwner(uid);
       }
 
-      match /tombstones/{tombstoneId} {
+      match /tombstones/{marker} {
         allow get, list: if isSyncOwner(uid);
-
-        allow create, update: if isSyncOwner(uid)
-          && ownershipFieldValid()
-          && request.resource.data.get('id', '') is string
-          && request.resource.data.id.size() > 0
-          && request.resource.data.id.size() <= 128
-          && request.resource.data.get('type', '') is string
-          && request.resource.data.type.size() > 0
-          && request.resource.data.type.size() <= 128
-          && isIsoTimestamp(request.resource.data.get('at', ''));
-
-        allow delete: if isSyncOwner(uid);
+        allow create, update: if isSyncOwner(uid) && ownershipFieldValid()
+          && request.resource.data.type in ['tasks','notes','categories','focus_sessions']
+          && request.resource.data.id is string
+          && marker == request.resource.data.type + '~' + request.resource.data.id
+          && isIsoTimestamp(request.resource.data.at);
       }
 
       match /{otherDoc=**} {
@@ -237,23 +231,19 @@ service cloud.firestore {
     }
 
     match /usernames/{username} {
+      function validClaim() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['uid', 'email', 'createdAt'])
+          && data.uid == request.auth.uid
+          && data.email is string
+          && data.email.size() <= 320
+          && data.email.lower() == request.auth.token.email.lower()
+          && isIsoTimestamp(data.createdAt);
+      }
+
       allow get: if true;
-
-      allow list: if isSignedIn();
-
-      allow create: if isSignedIn()
-        && username.matches('^[a-zA-Z0-9._-]{1,64}$')
-        && request.resource.data.get('uid', '') == request.auth.uid
-        && request.resource.data.email is string
-        && request.resource.data.email.size() > 3
-        && request.resource.data.email.size() <= 320
-        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
-        && isIsoTimestamp(request.resource.data.get('createdAt', ''));
-
-      allow update: if isSignedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.get('uid', request.auth.uid) == request.auth.uid;
-
+      allow create: if isSignedIn() && username.matches('^[a-zA-Z0-9._-]{1,64}$') && validClaim();
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && validClaim();
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
