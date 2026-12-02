@@ -2,16 +2,15 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/profile_photo.dart';
 
 import '../../core/theme/app_text_styles.dart';
-import '../../core/utils/responsive.dart';
-import '../../shared/widgets/profile_image.dart';
 import 'home_provider.dart';
 import '../auth/auth_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -22,16 +21,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late AnimationController _slideController;
   late Animation<Offset> _slideAnim;
   late Animation<double> _scaleAnim;
-  String? _profileImagePath;
+  ImageProvider? _profileImage;
+
   @override
   void initState() {
     super.initState();
-    _loadProfileImage();
+    _profileImage = ProfilePhoto.image;
+    ProfilePhoto.notifier.addListener(_refreshPhoto);
     _fadeController = AnimationController(
       duration: const Duration(milliseconds: 600),
       vsync: this,
     );
     _fadeAnim = CurvedAnimation(parent: _fadeController, curve: Curves.easeOut);
+
     _slideController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
@@ -44,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       begin: 0.97,
       end: 1.0,
     ).animate(CurvedAnimation(parent: _slideController, curve: Curves.easeOut));
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = context.read<AuthProvider>();
       final userName = authProvider.user?.displayName ?? 'User';
@@ -53,16 +56,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     });
   }
 
-  Future<void> _loadProfileImage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedPath = prefs.getString('profile_image_path');
-    if (savedPath != null && mounted) {
-      setState(() => _profileImagePath = savedPath);
-    }
-  }
+  void _refreshPhoto() => setState(() => _profileImage = ProfilePhoto.image);
 
   @override
   void dispose() {
+    ProfilePhoto.notifier.removeListener(_refreshPhoto);
     _fadeController.dispose();
     _slideController.dispose();
     super.dispose();
@@ -115,22 +113,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: BouncingScrollPhysics(),
                           ),
-                          child: ResponsiveContent(
-                            wide: true,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const SizedBox(height: 8),
-                                _buildHeader(),
-                                const SizedBox(height: 20),
-                                _buildProfileAndStats(),
-                                const SizedBox(height: 28),
-                                _buildActivityGraphSection(),
-                                const SizedBox(height: 28),
-                                _buildDailyActivitySection(),
-                                const SizedBox(height: 100),
-                              ],
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 8),
+                              _buildHeader(),
+                              const SizedBox(height: 20),
+                              _buildProfileAndStats(),
+                              const SizedBox(height: 28),
+                              _buildActivityGraphSection(),
+                              const SizedBox(height: 28),
+                              _buildDailyActivitySection(),
+                              const SizedBox(height: 100),
+                            ],
                           ),
                         ),
                       ),
@@ -147,10 +142,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Text(
-        'Welcome!!',
+        'Overview',
         style: AppTextStyles.googleSans(
           fontSize: 32,
-          fontWeight: FontWeight.w800,
+          letterSpacing: -1.1,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -158,26 +154,54 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildProfileAndStats() {
     final provider = context.read<HomeProvider>();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(child: _buildProfileSection(provider)),
-          const SizedBox(width: 24),
-          Expanded(child: _buildStatsSection(provider)),
-        ],
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildProfileSection(provider),
+            const SizedBox(height: 14),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            Text(
+              'Last 30 days',
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _buildStatItem(
+                    value: '${provider.state.completed30Days}',
+                    label: 'Tasks completed',
+                  ),
+                ),
+                Expanded(
+                  child: _buildStatItem(
+                    value: '${(provider.state.completionRate * 100).toInt()}%',
+                    label: 'Completion rate',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildProfileSection(HomeProvider provider) {
-    final hasImage = _profileImagePath != null;
+    final hasImage = _profileImage != null;
     final initial = provider.state.userName.isNotEmpty
         ? provider.state.userName[0].toUpperCase()
         : 'U';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+
+    return Row(
       children: [
         RepaintBoundary(
           child: Container(
@@ -188,13 +212,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               gradient: hasImage
                   ? null
                   : const LinearGradient(
-                      colors: [Color(0xFF6C63FF), Color(0xFF9C7CFF)],
+                      colors: [Color(0xFF596F5E), Color(0xFF73876F)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF6C63FF).withValues(alpha: 0.3),
+                  color: const Color(0xFF596F5E).withValues(alpha: 0.3),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
@@ -205,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               backgroundColor: Colors.transparent,
               backgroundImage: hasImage
                   ? ResizeImage(
-                      profileImageProvider(_profileImagePath)!,
+                      _profileImage!,
                       width: 112,
                       height: 112,
                       policy: ResizeImagePolicy.exact,
@@ -224,59 +248,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          provider.state.userName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.googleSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            provider.state.userName,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
-        ),
-        const SizedBox(height: 2),
-        Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                color: Color(0xFF4CAF50),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Online',
-              style: AppTextStyles.googleSans(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatsSection(HomeProvider provider) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          'Last 30 Days',
-          style: AppTextStyles.googleSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey,
-          ),
-        ),
-        const SizedBox(height: 16),
-        _buildStatItem(
-          value: '${provider.state.completed30Days}',
-          label: 'Tasks completed',
-        ),
-        const SizedBox(height: 12),
-        _buildStatItem(
-          value: '${(provider.state.completionRate * 100).toInt()}%',
-          label: 'Completion rate',
         ),
       ],
     );
@@ -284,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildStatItem({required String value, required String label}) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 400),
@@ -294,13 +272,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             style: AppTextStyles.googleSans(
               fontSize: 28,
               fontWeight: FontWeight.w800,
-              color: const Color(0xFF6C63FF),
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
         ),
         Text(
           label,
-          style: AppTextStyles.googleSans(fontSize: 12, color: Colors.grey),
+          style: AppTextStyles.googleSans(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -310,13 +291,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final provider = context.read<HomeProvider>();
     final weeklyData = provider.state.weeklyActivity;
     final hasActivity = weeklyData.any((v) => v > 0);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Activity Graph',
+            'Weekly activity',
             style: AppTextStyles.googleSans(
               fontSize: 18,
               fontWeight: FontWeight.w700,
@@ -337,10 +319,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final data = provider.state.weeklyActivity;
     final maxValue = data.isNotEmpty ? data.reduce(max) : 1.0;
     final displayMax = maxValue > 0 ? maxValue : 1.0;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardTheme.color,
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -378,11 +362,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           children: [
             if (val > 0 && index == data.length - 1) ...[
               Text(
-                '${val.toStringAsFixed(1)}h',
+                '${val.toInt()}',
                 style: AppTextStyles.googleSans(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF6C63FF),
+                  color: const Color(0xFF596F5E),
                 ),
               ),
               const SizedBox(height: 2),
@@ -401,13 +385,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final provider = context.read<HomeProvider>();
     final dailyData = provider.state.dailyActivity;
     final hasActivity = dailyData.any((v) => v > 0);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Daily Activity',
+            'Daily activity',
             style: AppTextStyles.googleSans(
               fontSize: 18,
               fontWeight: FontWeight.w700,
@@ -434,10 +419,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final day = DateTime(now.year, now.month, now.day - (4 - i));
       return dayNames[day.weekday - 1];
     });
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardTheme.color,
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -467,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         height: h,
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
-                            colors: [Color(0xFF6C63FF), Color(0xFF8B85FF)],
+                            colors: [Color(0xFF596F5E), Color(0xFF84947F)],
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
                           ),
@@ -506,6 +493,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardTheme.color,
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -516,18 +504,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ],
       ),
       child: SizedBox(
-        height: 180,
+        height: 80,
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 40, color: Colors.grey.shade400),
+              Icon(
+                icon,
+                size: 28,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(height: 12),
               Text(
                 message,
                 style: AppTextStyles.googleSans(
                   fontSize: 14,
-                  color: Colors.grey.shade500,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -541,21 +533,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 class ActivityGraphPainter extends CustomPainter {
   final List<double> data;
   final double maxValue;
+
   ActivityGraphPainter({required this.data, required this.maxValue});
+
   @override
   void paint(Canvas canvas, Size size) {
     if (data.isEmpty) return;
+
     final width = size.width;
     final height = size.height;
     final padT = 20.0, padB = 20.0, padL = 8.0, padR = 8.0;
     final cW = width - padL - padR;
     final cH = height - padT - padB;
+
     final points = <Offset>[];
     for (int i = 0; i < data.length; i++) {
       final x = padL + (cW / (data.length - 1)) * i;
       final y = padT + cH - (data[i] / maxValue) * cH;
       points.add(Offset(x, y));
     }
+
     final fillPath = Path();
     fillPath.moveTo(points.first.dx, height - padB);
     fillPath.lineTo(points.first.dx, points.first.dy);
@@ -572,18 +569,20 @@ class ActivityGraphPainter extends CustomPainter {
     }
     fillPath.lineTo(points.last.dx, height - padB);
     fillPath.close();
+
     canvas.drawPath(
       fillPath,
       Paint()
         ..shader = LinearGradient(
           colors: [
-            const Color(0xFF6C63FF).withValues(alpha: 0.2),
-            const Color(0xFF6C63FF).withValues(alpha: 0.01),
+            const Color(0xFF596F5E).withValues(alpha: 0.2),
+            const Color(0xFF596F5E).withValues(alpha: 0.01),
           ],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ).createShader(Rect.fromLTWH(0, 0, width, height)),
     );
+
     final linePath = Path();
     linePath.moveTo(points.first.dx, points.first.dy);
     for (int i = 0; i < points.length - 1; i++) {
@@ -597,11 +596,12 @@ class ActivityGraphPainter extends CustomPainter {
         points[i + 1].dy,
       );
     }
+
     canvas.drawPath(
       linePath,
       Paint()
         ..shader = const LinearGradient(
-          colors: [Color(0xFF4A90D9), Color(0xFF6C63FF), Color(0xFF9C7CFF)],
+          colors: [Color(0xFF8B9C88), Color(0xFF596F5E), Color(0xFF73876F)],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ).createShader(Rect.fromLTWH(0, 0, width, height))
@@ -610,11 +610,13 @@ class ActivityGraphPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+
     final lp = points.last;
-    canvas.drawCircle(lp, 5, Paint()..color = const Color(0xFF6C63FF));
+    canvas.drawCircle(lp, 5, Paint()..color = const Color(0xFF596F5E));
     canvas.drawCircle(lp, 3, Paint()..color = Colors.white);
+
     final dashPaint = Paint()
-      ..color = const Color(0xFF6C63FF).withValues(alpha: 0.4)
+      ..color = const Color(0xFF596F5E).withValues(alpha: 0.4)
       ..strokeWidth = 1;
     canvas.drawLine(
       Offset(lp.dx, lp.dy + 6),

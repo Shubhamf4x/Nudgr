@@ -1,271 +1,119 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences_android/shared_preferences_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/constants/color_constants.dart';
+import '../../core/theme/app_theme.dart';
 
 enum AppThemeType {
-  light,
-  dark,
-  midnight,
-  neonPurple,
-  electricBlue,
-  emerald,
-  ocean,
-}
+  calm('Calm'),
+  dark('Dark'),
+  lime('Lime'),
+  peach('Peach');
 
-class _ThemePalette {
-  final Color seed;
-  final Color primary;
-  final Color button;
-  final Color scaffold;
-  final Color card;
-  final Color cardBorder;
-  final Color inputFocus;
-  final Color inputFill;
-  final Color inputBorder;
-  final Color snackBar;
-  final Color divider;
-  final Brightness brightness;
-  const _ThemePalette({
-    required this.seed,
-    required this.primary,
-    required this.button,
-    required this.scaffold,
-    required this.card,
-    required this.cardBorder,
-    required this.inputFocus,
-    required this.inputFill,
-    required this.inputBorder,
-    required this.snackBar,
-    required this.divider,
-    required this.brightness,
-  });
+  final String label;
+  const AppThemeType(this.label);
+
+  ThemeData get theme => switch (this) {
+    calm => AppTheme.lightTheme,
+    dark => AppTheme.darkTheme,
+    lime => AppTheme.limeTheme,
+    peach => AppTheme.peachTheme,
+  };
+
+  static AppThemeType fromPreference(Object? value) =>
+      values.firstWhere((type) => type.name == value, orElse: () => calm);
 }
 
 class ThemeProvider extends ChangeNotifier {
-  AppThemeType _themeType = AppThemeType.dark;
+  static SharedPreferencesWithCache? _deviceStore;
+  final SharedPreferences _prefs;
+  final String? _userId;
+  AppThemeType _themeType;
+
+  ThemeProvider(this._prefs, this._userId)
+    : _themeType = AppThemeType.fromPreference(
+        _userId == null
+            ? null
+            : _deviceStore == null
+            ? _prefs.get('appearance:$_userId')
+            : _deviceStore!.get('appearance:$_userId'),
+      );
+
+  static Future<void> initialize(SharedPreferences prefs, String? owner) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      await migrate(prefs, owner);
+      return;
+    }
+    final store = await SharedPreferencesWithCache.create(
+      sharedPreferencesOptions: const SharedPreferencesAsyncAndroidOptions(
+        backend: SharedPreferencesAndroidBackendLibrary.SharedPreferences,
+        originalSharedPreferencesOptions: AndroidSharedPreferencesStoreOptions(
+          fileName: 'nudgr_appearance',
+        ),
+      ),
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    _deviceStore = store;
+    await migrate(prefs, owner);
+    final keys = prefs
+        .getKeys()
+        .where((k) => k.startsWith('appearance:'))
+        .toList();
+    if (keys.isEmpty) return;
+    final info = await PackageInfo.fromPlatform();
+    final upgrade =
+        info.installTime != null &&
+        info.updateTime != null &&
+        info.updateTime!.isAfter(info.installTime!);
+    for (final key in keys) {
+      if (upgrade && !store.containsKey(key)) {
+        await store.setString(
+          key,
+          AppThemeType.fromPreference(prefs.get(key)).name,
+        );
+      }
+      await prefs.remove(key);
+    }
+  }
+
+  static Future<void> forget(String uid) async {
+    await _deviceStore?.remove('appearance:$uid');
+  }
+
+  static Future<void> migrate(
+    SharedPreferences prefs,
+    String? previousOwner,
+  ) async {
+    final saved = prefs.get('appearance');
+    final legacy = prefs.get('app_theme');
+    if (saved == null && legacy == null) return;
+    if (previousOwner != null &&
+        !prefs.containsKey('appearance:$previousOwner')) {
+      final dark =
+          saved == 'dark' ||
+          (saved == null && legacy is int && legacy >= 1 && legacy <= 6);
+      await prefs.setString(
+        'appearance:$previousOwner',
+        dark ? 'dark' : 'calm',
+      );
+    }
+    await prefs.remove('appearance');
+    await prefs.remove('app_theme');
+  }
+
   AppThemeType get themeType => _themeType;
-  ThemeProvider() {
-    _loadTheme();
-  }
-  Future<void> _loadTheme() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getInt(_prefKey);
-      _themeType =
-          stored != null && stored >= 0 && stored < AppThemeType.values.length
-          ? AppThemeType.values[stored]
-          : AppThemeType.dark;
-    } catch (_) {
-      _themeType = AppThemeType.dark;
-    }
-    _syncPrimaryColor();
-    notifyListeners();
-  }
-
+  ThemeData get theme => _themeType.theme;
+  Brightness get brightness => theme.brightness;
   Future<void> setTheme(AppThemeType type) async {
+    if (_userId == null || type == _themeType) return;
     _themeType = type;
-    _syncPrimaryColor();
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_prefKey, type.index);
-  }
-
-  void _syncPrimaryColor() {
-    ColorConstants.setPrimary(_paletteFor(_themeType).primary);
-  }
-
-  static const _prefKey = 'app_theme';
-
-  ThemeData get theme => _buildTheme(_paletteFor(_themeType));
-
-  static _ThemePalette _paletteFor(AppThemeType type) {
-    const darkScaffold = Color(0xFF0D0D0D);
-    const darkCard = Color(0xFF1A1A1A);
-    switch (type) {
-      case AppThemeType.light:
-        return _ThemePalette(
-          seed: const Color(0xFF6C63FF),
-          primary: const Color(0xFF6C63FF),
-          button: const Color(0xFF6C63FF),
-          scaffold: const Color(0xFFF5F5F8),
-          card: Colors.white,
-          cardBorder: Colors.grey.shade100,
-          inputFocus: const Color(0xFF6C63FF),
-          inputFill: Colors.grey.shade50,
-          inputBorder: Colors.grey.shade200,
-          snackBar: Colors.black87,
-          divider: Colors.grey.shade200,
-          brightness: Brightness.light,
-        );
-      case AppThemeType.dark:
-        return _ThemePalette(
-          seed: const Color(0xFF6C63FF),
-          primary: const Color(0xFF8B85FF),
-          button: const Color(0xFF6C63FF),
-          scaffold: darkScaffold,
-          card: darkCard,
-          cardBorder: Colors.white.withValues(alpha: 0.06),
-          inputFocus: const Color(0xFF8B85FF),
-          inputFill: darkCard,
-          inputBorder: Colors.white.withValues(alpha: 0.1),
-          snackBar: darkCard,
-          divider: Colors.white.withValues(alpha: 0.06),
-          brightness: Brightness.dark,
-        );
-      case AppThemeType.midnight:
-        return _ThemePalette(
-          seed: const Color(0xFFBB86FC),
-          primary: const Color(0xFFBB86FC),
-          button: const Color(0xFFBB86FC),
-          scaffold: const Color(0xFF080808),
-          card: const Color(0xFF141414),
-          cardBorder: Colors.white.withValues(alpha: 0.05),
-          inputFocus: const Color(0xFFBB86FC),
-          inputFill: const Color(0xFF141414),
-          inputBorder: Colors.white.withValues(alpha: 0.08),
-          snackBar: const Color(0xFF141414),
-          divider: Colors.white.withValues(alpha: 0.05),
-          brightness: Brightness.dark,
-        );
-      case AppThemeType.neonPurple:
-        return _ThemePalette(
-          seed: const Color(0xFF9C27B0),
-          primary: const Color(0xFFCE93D8),
-          button: const Color(0xFF9C27B0),
-          scaffold: darkScaffold,
-          card: darkCard,
-          cardBorder: const Color(0xFF9C27B0).withValues(alpha: 0.12),
-          inputFocus: const Color(0xFFCE93D8),
-          inputFill: darkCard,
-          inputBorder: const Color(0xFF9C27B0).withValues(alpha: 0.15),
-          snackBar: darkCard,
-          divider: const Color(0xFF9C27B0).withValues(alpha: 0.08),
-          brightness: Brightness.dark,
-        );
-      case AppThemeType.electricBlue:
-        return _ThemePalette(
-          seed: const Color(0xFF2196F3),
-          primary: const Color(0xFF64B5F6),
-          button: const Color(0xFF2196F3),
-          scaffold: darkScaffold,
-          card: darkCard,
-          cardBorder: const Color(0xFF2196F3).withValues(alpha: 0.1),
-          inputFocus: const Color(0xFF64B5F6),
-          inputFill: darkCard,
-          inputBorder: const Color(0xFF2196F3).withValues(alpha: 0.12),
-          snackBar: darkCard,
-          divider: const Color(0xFF2196F3).withValues(alpha: 0.08),
-          brightness: Brightness.dark,
-        );
-      case AppThemeType.emerald:
-        return _ThemePalette(
-          seed: const Color(0xFF00C853),
-          primary: const Color(0xFF69F0AE),
-          button: const Color(0xFF00C853),
-          scaffold: darkScaffold,
-          card: darkCard,
-          cardBorder: const Color(0xFF00C853).withValues(alpha: 0.1),
-          inputFocus: const Color(0xFF69F0AE),
-          inputFill: darkCard,
-          inputBorder: const Color(0xFF00C853).withValues(alpha: 0.12),
-          snackBar: darkCard,
-          divider: const Color(0xFF00C853).withValues(alpha: 0.08),
-          brightness: Brightness.dark,
-        );
-      case AppThemeType.ocean:
-        return _ThemePalette(
-          seed: const Color(0xFF00BCD4),
-          primary: const Color(0xFF4DD0E1),
-          button: const Color(0xFF00BCD4),
-          scaffold: darkScaffold,
-          card: darkCard,
-          cardBorder: const Color(0xFF00BCD4).withValues(alpha: 0.1),
-          inputFocus: const Color(0xFF4DD0E1),
-          inputFill: darkCard,
-          inputBorder: const Color(0xFF00BCD4).withValues(alpha: 0.12),
-          snackBar: darkCard,
-          divider: const Color(0xFF00BCD4).withValues(alpha: 0.08),
-          brightness: Brightness.dark,
-        );
+    if (_deviceStore != null) {
+      await _deviceStore!.setString('appearance:$_userId', type.name);
+    } else {
+      await _prefs.setString('appearance:$_userId', type.name);
     }
-  }
-
-  static ThemeData _buildTheme(_ThemePalette p) {
-    final tt = ThemeData(brightness: p.brightness).textTheme;
-    final isDark = p.brightness == Brightness.dark;
-    return ThemeData(
-      useMaterial3: true,
-      brightness: p.brightness,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: p.seed,
-        brightness: p.brightness,
-        primary: p.primary,
-      ),
-      textTheme: tt,
-      scaffoldBackgroundColor: p.scaffold,
-      cardTheme: CardThemeData(
-        color: p.card,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.cardBorder),
-        ),
-      ),
-      inputDecorationTheme: _inputTheme(p.inputFocus, p.inputFill, p.inputBorder),
-      appBarTheme: AppBarTheme(
-        backgroundColor: p.scaffold,
-        foregroundColor: isDark ? Colors.white : Colors.black87,
-        elevation: 0,
-        titleTextStyle: tt.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: isDark ? Colors.white : Colors.black87,
-        ),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: p.button,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: p.snackBar,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      dividerTheme: DividerThemeData(color: p.divider),
-      iconTheme: isDark ? const IconThemeData(color: Colors.white70) : null,
-      listTileTheme: isDark
-          ? const ListTileThemeData(iconColor: Colors.white70)
-          : null,
-    );
-  }
-
-  static InputDecorationTheme _inputTheme(
-    Color focus,
-    Color fill,
-    Color border,
-  ) {
-    return InputDecorationTheme(
-      filled: true,
-      fillColor: fill,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: focus, width: 2),
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-    );
   }
 }

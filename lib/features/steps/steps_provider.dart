@@ -17,6 +17,7 @@ class StepsState {
   final bool hasSensor;
   final bool isLoading;
   final bool goalNotificationShown;
+
   const StepsState({
     this.todaySteps = 0,
     this.dailyGoal = 10000,
@@ -28,6 +29,7 @@ class StepsState {
     this.isLoading = true,
     this.goalNotificationShown = false,
   });
+
   StepsState copyWith({
     int? todaySteps,
     int? dailyGoal,
@@ -57,235 +59,152 @@ class StepsProvider extends ChangeNotifier {
   StepsState _state = const StepsState();
   DateTime _lastCloudSync = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastSyncedSteps = -1;
+
   StepsState get state => _state;
+
+  bool notificationVisible = true;
+  bool _disposed = false;
+  bool _acceptSteps = false;
+  Future<void>? _pendingRefresh;
+
   @override
   void dispose() {
-    _stepsService.setPermissionResultHandler(null);
+    _disposed = true;
     _stepsService.stopListening();
     super.dispose();
   }
 
-  bool _initialized = false;
-  int _stepOffset = 0;
-  Future<void> initialize() async {
-    if (_initialized) {
-      await _refreshFromStorage();
-      return;
-    }
-    _initialized = true;
-    _state = _state.copyWith(isLoading: true);
-    notifyListeners();
-    _stepsService.setPermissionResultHandler(_onPermissionResult);
-    final hasSensor = await _stepsService.isSensorAvailable();
-    final hasPermission = await _stepsService.isActivityPermissionGranted();
-    final dailyGoal = _stepsService.getDailyGoal();
-    final history = _stepsService.getStepHistory();
-    final todayRecord = _stepsService.getTodayRecord();
-    var todaySteps = todayRecord?.stepCount ?? 0;
-    final goalShown = _stepsService.hasGoalNotificationBeenSentToday();
-    final foregroundSteps = _stepsService.getForegroundSteps();
-    if (foregroundSteps != null && foregroundSteps > todaySteps) {
-      final fgBaseline = _stepsService.getForegroundBaseline();
-      await _stepsService.updateTodaySteps(
-        stepCount: foregroundSteps,
-        sensorBaseline: fgBaseline,
-        lastSensorValue: fgBaseline + foregroundSteps,
+  Future<void> initialize() =>
+      _pendingRefresh ??= _refresh().whenComplete(() => _pendingRefresh = null);
+
+  Future<void> _refresh() async {
+    await _stepsService.refresh();
+    final sensor = await _stepsService.isSensorAvailable();
+    final permission = await _stepsService.isActivityPermissionGranted();
+    final visible = !sensor || await _stepsService.notificationVisible();
+    if (_disposed) return;
+    notificationVisible = visible;
+    final goal = _stepsService.getDailyGoal();
+    final native = _stepsService.getForegroundSteps() ?? 0;
+    final local = _stepsService.getTodayRecord()?.stepCount ?? 0;
+    final steps = native > local ? native : local;
+    if (native > local) {
+      final counter = _stepsService.getForegroundCounter();
+      unawaited(
+        _stepsService.updateTodaySteps(
+          stepCount: native,
+          sensorBaseline: counter - native,
+          lastSensorValue: counter,
+        ),
       );
-      todaySteps = foregroundSteps;
-      history.clear();
-      history.addAll(_stepsService.getStepHistory());
     }
     _state = _state.copyWith(
-      hasSensor: hasSensor,
-      hasPermission: hasPermission,
-      dailyGoal: dailyGoal,
-      history: history,
-      todaySteps: todaySteps,
-      progress: dailyGoal > 0 ? (todaySteps / dailyGoal).clamp(0.0, 1.0) : 0.0,
+      hasSensor: sensor,
+      hasPermission: permission,
+      dailyGoal: goal,
+      todaySteps: steps,
+      history: _stepsService.getStepHistory(),
+      progress: (steps / goal).clamp(0.0, 1.0),
       isLoading: false,
-      goalNotificationShown: goalShown,
+      goalNotificationShown: _stepsService.hasGoalNotificationBeenSentToday(),
     );
     notifyListeners();
-    if (hasSensor &&
-        hasPermission &&
-        !_stepsService.foregroundTrackingStopped) {
-      _startListening();
-    }
-  }
-
-  Future<void> _refreshFromStorage() async {
-    final dailyGoal = _stepsService.getDailyGoal();
-    final history = _stepsService.getStepHistory();
-    final todayRecord = _stepsService.getTodayRecord();
-    var todaySteps = todayRecord?.stepCount ?? 0;
-    final foregroundSteps = _stepsService.getForegroundSteps();
-    if (foregroundSteps != null && foregroundSteps > todaySteps) {
-      final fgBaseline = _stepsService.getForegroundBaseline();
-      await _stepsService.updateTodaySteps(
-        stepCount: foregroundSteps,
-        sensorBaseline: fgBaseline,
-        lastSensorValue: fgBaseline + foregroundSteps,
-      );
-      todaySteps = foregroundSteps;
-      history.clear();
-      history.addAll(_stepsService.getStepHistory());
-    }
-    _state = _state.copyWith(
-      dailyGoal: dailyGoal,
-      history: history,
-      todaySteps: todaySteps,
-      progress: dailyGoal > 0 ? (todaySteps / dailyGoal).clamp(0.0, 1.0) : 0.0,
-      isLoading: false,
-    );
-    notifyListeners();
-  }
-
-  void _onPermissionResult(bool granted) {
-    if (!granted) return;
-    _state = _state.copyWith(hasPermission: true);
-    if (_state.hasSensor) {
-      _startListening();
-    } else {
-      notifyListeners();
+    if (sensor &&
+        permission &&
+        !_stepsService.foregroundTrackingStopped &&
+        !_acceptSteps) {
+      await _startTracking();
     }
   }
 
   Future<bool> requestPermission() async {
     final granted = await _stepsService.requestActivityPermission();
+    if (_disposed) return false;
     if (granted) {
-      _onPermissionResult(true);
-    } else {
-      final nowGranted = await _stepsService.isActivityPermissionGranted();
-      if (nowGranted) _onPermissionResult(true);
-    }
-    try {
       await Permission.notification.request();
-    } catch (_) {}
-    notifyListeners();
-    return _state.hasPermission;
+    } else if (await Permission.activityRecognition.isPermanentlyDenied) {
+      await openAppSettings();
+    }
+    if (!_disposed) await initialize();
+    return granted;
   }
 
-  void _startListening() {
-    _stepsService.startListening(_onStepUpdate);
-    _state = _state.copyWith(isTracking: true);
-    notifyListeners();
-    _syncForegroundService();
+  Future<void> enableNotification() async {
+    await Permission.notification.request();
+    if (_disposed) return;
+    if (!await _stepsService.notificationVisible()) {
+      await _stepsService.openNotificationSettings();
+    }
+    if (!_disposed) await initialize();
   }
 
-  Future<void> _syncForegroundService() async {
-    final today = _stepsService.getTodayRecord();
-    final baseline =
-        today?.sensorBaseline ?? _stepsService.getForegroundBaseline();
-    await _stepsService.startForegroundTracking(
-      baseline: baseline,
-      steps: today?.stepCount ?? 0,
-      goal: _state.dailyGoal,
-    );
-    await _stepsService.setForegroundTrackingStopped(false);
+  Future<void> _startTracking() async {
+    _acceptSteps = true;
+    _stepsService.listen(_onStepUpdate, _unavailable);
+    try {
+      await _stepsService.startForegroundTracking(goal: _state.dailyGoal);
+    } on Exception {
+      _unavailable();
+    }
   }
 
-  Future<void> pauseTracking() async {
-    await _stepsService.stopForegroundTracking();
-    await _stepsService.setForegroundTrackingStopped(true);
+  void _unavailable() {
+    if (_disposed) return;
+    _acceptSteps = false;
     _state = _state.copyWith(isTracking: false);
     notifyListeners();
   }
 
+  Future<void> pauseTracking() async {
+    _unavailable();
+    await _stepsService.setForegroundTrackingStopped(true);
+    await _stepsService.stopForegroundTracking();
+  }
+
   Future<void> resumeTracking() async {
-    if (!_state.hasSensor || !_state.hasPermission) return;
-    await _syncForegroundService();
-    _stepsService.startListening(_onStepUpdate);
-    _state = _state.copyWith(isTracking: true);
-    notifyListeners();
+    if (!_state.hasSensor || !_state.hasPermission || _acceptSteps) return;
+    await _stepsService.setForegroundTrackingStopped(false);
+    if (!_disposed) await _startTracking();
   }
 
   Future<void> updateDailyGoal(int goal) async {
     await _stepsService.setDailyGoal(goal);
-    final progress = goal > 0
-        ? (_state.todaySteps / goal).clamp(0.0, 1.0)
-        : 0.0;
-    _state = _state.copyWith(dailyGoal: goal, progress: progress);
+    if (_disposed) return;
+    _state = _state.copyWith(
+      dailyGoal: goal,
+      progress: (_state.todaySteps / goal).clamp(0.0, 1.0),
+    );
     notifyListeners();
-    if (_state.isTracking) {
-      final today = _stepsService.getTodayRecord();
-      await _stepsService.startForegroundTracking(
-        baseline: today?.sensorBaseline ?? 0,
-        steps: today?.stepCount ?? 0,
-        goal: goal,
-      );
-    }
+    if (_acceptSteps) await _startTracking();
   }
 
-  static ({int steps, int baseline, int offset}) resolveSensorReading({
-    required int sensorValue,
-    required int previousBaseline,
-    required int previousSensorValue,
-    required int previousStepCount,
-    int baseOffset = 0,
-  }) {
-    if (previousBaseline <= 0) {
-      return (steps: previousStepCount, baseline: sensorValue, offset: 0);
-    }
-    if (sensorValue < previousSensorValue) {
-      return (
-        steps: previousStepCount,
-        baseline: sensorValue,
-        offset: previousStepCount,
-      );
-    }
-    final delta = (sensorValue - previousBaseline).clamp(0, 1000000);
-    final steps = (baseOffset + delta).clamp(0, 1000000);
-    return (
-      steps: steps > 0 ? steps : previousStepCount,
-      baseline: previousBaseline,
-      offset: baseOffset,
-    );
-  }
-
-  void _onStepUpdate(int sensorValue) {
-    final todayRecord = _stepsService.getTodayRecord();
-    if (todayRecord == null) {
-      _stepOffset = 0;
-      _stepsService.updateTodaySteps(
-        stepCount: 0,
-        sensorBaseline: sensorValue,
-        lastSensorValue: sensorValue,
-      );
-      _state = _state.copyWith(todaySteps: 0, progress: 0.0);
-      notifyListeners();
-      return;
-    }
-    final resolved = resolveSensorReading(
-      sensorValue: sensorValue,
-      previousBaseline: todayRecord.sensorBaseline,
-      previousSensorValue: todayRecord.lastSensorValue,
-      previousStepCount: todayRecord.stepCount,
-      baseOffset: _stepOffset,
-    );
-    _stepOffset = resolved.offset;
-    final baseline = resolved.baseline;
-    final todaySteps = resolved.steps;
-    if (todaySteps == todayRecord.stepCount &&
-        sensorValue == todayRecord.lastSensorValue) {
-      return;
-    }
+  void _onStepUpdate(int todaySteps, int sensorValue) {
+    if (_disposed || !_acceptSteps) return;
     _stepsService.updateTodaySteps(
       stepCount: todaySteps,
-      sensorBaseline: baseline,
+      sensorBaseline: sensorValue - todaySteps,
       lastSensorValue: sensorValue,
     );
     final progress = _state.dailyGoal > 0
         ? (todaySteps / _state.dailyGoal).clamp(0.0, 1.0)
         : 0.0;
-    _state = _state.copyWith(todaySteps: todaySteps, progress: progress);
+
+    _state = _state.copyWith(
+      todaySteps: todaySteps,
+      history: _stepsService.getStepHistory(),
+      isTracking: true,
+      goalNotificationShown: _stepsService.hasGoalNotificationBeenSentToday(),
+      progress: progress,
+    );
     notifyListeners();
+
     _checkGoalNotification(todaySteps);
     _syncStepToFirestore(todaySteps);
   }
 
   void _checkGoalNotification(int todaySteps) {
-    if (todaySteps >= _state.dailyGoal &&
-        _stepsService.areNotificationsEnabled() &&
+    if (notificationsEnabled &&
+        todaySteps >= _state.dailyGoal &&
         !_state.goalNotificationShown &&
         !_stepsService.hasGoalNotificationBeenSentToday()) {
       _state = _state.copyWith(goalNotificationShown: true);
@@ -318,6 +237,7 @@ class StepsProvider extends ChangeNotifier {
   }
 
   bool get notificationsEnabled => _stepsService.areNotificationsEnabled();
+
   StepDayModel? getRecordForDate(DateTime date) {
     final key =
         '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';

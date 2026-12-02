@@ -1,9 +1,11 @@
 import 'dart:async';
+import '../../core/services/notification_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/models/user_model.dart';
+import '../../shared/providers/theme_provider.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/services/database_service.dart';
@@ -19,39 +21,41 @@ class AuthProvider extends ChangeNotifier {
   UserModel? _user;
   String? _error;
   bool _onboardingComplete = true;
-  bool _disposed = false;
-  int _restoreGeneration = 0;
-  @override
-  void dispose() {
-    _disposed = true;
-    _restoreGeneration++;
-    super.dispose();
-  }
 
   AuthState get state => _state;
   UserModel? get user => _user;
   String? get error => _error;
   bool get isAuthenticated => _state == AuthState.authenticated;
   bool get onboardingComplete => _onboardingComplete;
+
   bool get cloudSyncEnabled => _user?.isGoogleAccount ?? false;
+
   Future<void> initialize() async {
     _state = AuthState.loading;
     notifyListeners();
+
     try {
       final prefs = await SharedPreferences.getInstance();
       _onboardingComplete = prefs.getBool('onboarding_complete') ?? false;
     } catch (_) {}
+
     try {
       await _authService.initialize();
     } catch (e) {
       debugPrint('Auth init failed: $e');
     }
+
     _user = _authService.currentUser;
+
     if (_user != null) {
       try {
         await _activateSession();
       } catch (e) {
-        debugPrint('Session activation failed: $e');
+        _user = null;
+        _state = AuthState.error;
+        _error = 'Could not open your local data.';
+        notifyListeners();
+        return;
       }
       _state = AuthState.authenticated;
     } else {
@@ -61,59 +65,67 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void completeRestore() {
-    final generation = ++_restoreGeneration;
-    _authService.completeRestore().then((_) {
-      if (_disposed || generation != _restoreGeneration) return;
-      if (_state != AuthState.unauthenticated) return;
+    final original = _user;
+    _authService.completeRestore().then((_) async {
+      if (!identical(original, _user)) return;
       final refreshed = _authService.currentUser;
       if (refreshed == null) {
-        notifyListeners();
+        if (_user == null && _state == AuthState.unauthenticated) {
+          notifyListeners();
+        }
         return;
       }
       if (_user == null || refreshed.updatedAt.isAfter(_user!.updatedAt)) {
         _user = refreshed;
-        _state = AuthState.authenticated;
-        unawaited(_activateSession());
+        if (_state == AuthState.unauthenticated) {
+          try {
+            await _activateSession();
+            _state = AuthState.authenticated;
+          } catch (e) {
+            _error = e.toString();
+            _state = AuthState.error;
+            _user = null;
+          }
+        }
         notifyListeners();
       }
     });
   }
 
   Future<void> _activateSession() async {
-    final user = _user;
-    if (user == null) return;
+    _onboardingComplete = _db.prefs.getBool('onboarding_complete') ?? false;
     final owner = _db.getDataOwnerUid();
-    final hasLocalData =
-        _db.getTasks().isNotEmpty ||
-        _db.getNotes().isNotEmpty ||
-        _db.getFocusSessions().isNotEmpty;
-    if ((owner != null && owner != user.id) ||
-        (owner == null && hasLocalData)) {
-      await _db.clearAll();
-      await StepsService.getInstance().clearStepHistory();
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove('profile_image_path');
-        await prefs.remove('world_clock_cities');
-        await prefs.remove('world_clock_24h');
-      } catch (_) {}
-      await _db.clearQuarantine();
+    final uid = _user!.id;
+    await _syncService.clearUserData();
+    if (owner != uid) {
+      await StepsService.getInstance().stopForegroundTracking();
+      StepsService.getInstance().invalidateToday();
     }
-    await _db.setDataOwnerUid(user.id);
-    _syncService.setUser(user.id, cloudEnabled: cloudSyncEnabled);
-    if (cloudSyncEnabled) {
-      unawaited(_syncService.pullFromCloud());
+    await _db.activateOwner(uid, owner);
+    final notifications = NotificationService.getInstance();
+    notifications.reloadForOwner();
+    await _syncService.setUser(uid, cloudEnabled: cloudSyncEnabled);
+    unawaited(_restoreReminders(notifications));
+  }
+
+  Future<void> _restoreReminders(NotificationService notifications) async {
+    try {
+      await notifications.restoreAlerts(_db.getTasks());
+    } catch (e) {
+      debugPrint('Reminder restore failed: $e');
     }
   }
 
   Future<bool> login({required String email, required String password}) async {
+    if (_state == AuthState.loading) return false;
     _state = AuthState.loading;
     _error = null;
     notifyListeners();
+
     try {
       _user = await _authService.login(email: email, password: password);
-      _state = AuthState.authenticated;
       await _activateSession();
+      _state = AuthState.authenticated;
       notifyListeners();
       return true;
     } catch (e) {
@@ -130,9 +142,11 @@ class AuthProvider extends ChangeNotifier {
     required String displayName,
     String? username,
   }) async {
+    if (_state == AuthState.loading) return false;
     _state = AuthState.loading;
     _error = null;
     notifyListeners();
+
     try {
       _user = await _authService.register(
         email: email,
@@ -140,8 +154,8 @@ class AuthProvider extends ChangeNotifier {
         displayName: displayName,
         username: username,
       );
-      _state = AuthState.authenticated;
       await _activateSession();
+      _state = AuthState.authenticated;
       notifyListeners();
       return true;
     } catch (e) {
@@ -153,13 +167,15 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> signInWithGoogle() async {
+    if (_state == AuthState.loading) return false;
     _state = AuthState.loading;
     _error = null;
     notifyListeners();
+
     try {
       _user = await _authService.signInWithGoogle();
-      _state = AuthState.authenticated;
       await _activateSession();
+      _state = AuthState.authenticated;
       notifyListeners();
       return true;
     } catch (e) {
@@ -171,9 +187,19 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _authService.logout();
-    _syncService.clearUserData();
-    await _db.clearDataOwner();
+    await _syncService.clearUserData();
+    try {
+      await _authService.logout();
+    } catch (_) {
+      await _activateSession();
+      rethrow;
+    }
+    await StepsService.getInstance().stopForegroundTracking();
+    try {
+      await NotificationService.getInstance().suspendAccountAlerts();
+    } catch (e) {
+      debugPrint('Reminder cleanup failed: $e');
+    }
     _user = null;
     _state = AuthState.unauthenticated;
     notifyListeners();
@@ -192,9 +218,7 @@ class AuthProvider extends ChangeNotifier {
         bio: bio,
         photoUrl: photoUrl,
       );
-      if (cloudSyncEnabled) {
-        _syncService.saveUserToFirestore(_user!.toJson());
-      }
+
       notifyListeners();
       return true;
     } catch (e) {
@@ -217,9 +241,22 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> deleteAccount() async {
     try {
-      await _authService.deleteAccount();
-      _syncService.clearUserData();
-      await _db.clearAll();
+      final uid = _user!.id;
+      await _syncService.clearUserData();
+      try {
+        await _authService.deleteAccount();
+      } catch (_) {
+        await _activateSession();
+        rethrow;
+      }
+      try {
+        await NotificationService.getInstance().suspendAccountAlerts();
+      } catch (e) {
+        debugPrint('Reminder cleanup failed: $e');
+      }
+      await StepsService.getInstance().stopForegroundTracking();
+      await _db.eraseOwner(uid);
+      await ThemeProvider.forget(uid);
       await StepsService.getInstance().clearStepHistory();
       _user = null;
       _state = AuthState.unauthenticated;

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../shared/models/focus_session_model.dart';
 import '../../core/constants/app_constants.dart';
@@ -23,6 +22,7 @@ class FocusState {
   final String? taskTitle;
   final List<FocusSessionModel> sessions;
   final bool isLoading;
+
   const FocusState({
     this.status = FocusStatus.idle,
     this.totalSeconds = 0,
@@ -37,6 +37,7 @@ class FocusState {
     this.sessions = const [],
     this.isLoading = false,
   });
+
   FocusState copyWith({
     FocusStatus? status,
     int? totalSeconds,
@@ -64,13 +65,17 @@ class FocusState {
     sessions: sessions ?? this.sessions,
     isLoading: isLoading ?? this.isLoading,
   );
+
   double get progress =>
       totalSeconds > 0 ? 1.0 - (remainingSeconds / totalSeconds) : 0.0;
+
   int get totalFocusMinutes => sessions
       .where((s) => s.sessionType == 'focus' && s.isCompleted)
       .fold(0, (sum, s) => sum + s.actualDurationMinutes);
+
   int get completedSessions =>
       sessions.where((s) => s.sessionType == 'focus' && s.isCompleted).length;
+
   int get todayFocusMinutes {
     final today = DateTime.now();
     return sessions
@@ -90,6 +95,7 @@ class FocusState {
     int streak = 0;
     final today = DateTime.now();
     var checkDate = DateTime(today.year, today.month, today.day);
+
     for (int i = 0; i < 365; i++) {
       final hasSession = sessions.any(
         (s) =>
@@ -115,9 +121,13 @@ class FocusState {
 class FocusProvider extends ChangeNotifier {
   final DatabaseService _db = DatabaseService.getInstance();
   final SyncService _sync = SyncService.getInstance();
+  final DateTime Function() _now;
+  FocusProvider({DateTime Function()? now}) : _now = now ?? DateTime.now;
   Timer? _timer;
   FocusState _state = const FocusState();
+
   FocusState get state => _state;
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -127,108 +137,114 @@ class FocusProvider extends ChangeNotifier {
   Future<void> loadData() async {
     _state = _state.copyWith(isLoading: true);
     notifyListeners();
+
     final sessions = _db.getFocusSessions();
+
     _state = _state.copyWith(sessions: sessions, isLoading: false);
     notifyListeners();
   }
 
-  void start() {
-    final totalSeconds = _state.focusDuration * 60;
-    _state = _state.copyWith(
-      status: FocusStatus.running,
-      totalSeconds: totalSeconds,
-      remainingSeconds: totalSeconds,
-    );
-    notifyListeners();
-    _startTimer();
+  DateTime? _deadline;
+  bool _breakPhase = false;
+  bool get isBreak => _breakPhase;
+  void start({bool asBreak = false}) {
+    _begin(asBreak ? _state.shortBreak : _state.focusDuration, asBreak);
   }
 
-  void _startTimer() {
+  void _begin(int minutes, bool isBreak) {
+    _breakPhase = isBreak;
+    _state = _state.copyWith(
+      totalSeconds: minutes * 60,
+      remainingSeconds: minutes * 60,
+    );
+    resume();
+  }
+
+  void resume() {
+    _state = _state.copyWith(
+      status: _breakPhase ? FocusStatus.breakTime : FocusStatus.running,
+    );
+    _deadline = _now().add(Duration(seconds: _state.remainingSeconds));
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_state.remainingSeconds > 0) {
-        _state = _state.copyWith(remainingSeconds: _state.remainingSeconds - 1);
-        notifyListeners();
-      } else if (_state.status == FocusStatus.breakTime) {
-        _timer?.cancel();
-        endBreak();
-      } else {
-        _timer?.cancel();
-        _onSessionComplete();
+    _timer = Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) => refresh(),
+    );
+    notifyListeners();
+  }
+
+  void refresh() {
+    if (_deadline == null) return;
+    final millis = _deadline!.difference(_now()).inMilliseconds;
+    if (millis <= 0) {
+      _state = _state.copyWith(remainingSeconds: 0);
+      final deadline = _deadline!;
+      _finish(completed: true);
+      if (_breakPhase && _deadline != null) {
+        _deadline = deadline.add(Duration(seconds: _state.totalSeconds));
+        refresh();
       }
-    });
+    } else {
+      final seconds = (millis + 999) ~/ 1000;
+      if (seconds != _state.remainingSeconds) {
+        _state = _state.copyWith(remainingSeconds: seconds);
+        notifyListeners();
+      }
+    }
   }
 
   void pause() {
+    final previous = _deadline;
+    refresh();
+    if (previous != _deadline) return;
     _timer?.cancel();
+    _deadline = null;
     _state = _state.copyWith(status: FocusStatus.paused);
     notifyListeners();
   }
 
-  void resume() {
-    _state = _state.copyWith(status: FocusStatus.running);
-    notifyListeners();
-    _startTimer();
+  void stop() {
+    if (!_breakPhase && _state.status != FocusStatus.idle) {
+      final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
+      if (elapsed > 0) _saveSession(actualMinutes: elapsed, completed: false);
+    }
+    _idle();
   }
 
-  void stop() {
+  void _idle() {
     _timer?.cancel();
-    if (_state.status == FocusStatus.running ||
-        _state.status == FocusStatus.paused) {
-      final elapsedSeconds = _state.totalSeconds - _state.remainingSeconds;
-      _saveSession(actualMinutes: elapsedSeconds ~/ 60, completed: false);
-    }
+    _deadline = null;
+    _breakPhase = false;
     _state = _state.copyWith(
       status: FocusStatus.idle,
-      remainingSeconds: 0,
       totalSeconds: 0,
+      remainingSeconds: 0,
     );
     notifyListeners();
   }
 
-  void skip() {
-    _timer?.cancel();
-    _onSessionComplete();
-  }
-
-  void _onSessionComplete() {
-    final elapsedSeconds = _state.totalSeconds - _state.remainingSeconds;
-    final wasFocusing =
-        _state.status == FocusStatus.running ||
-        _state.status == FocusStatus.paused;
-    if (wasFocusing) {
-      _saveSession(
-        actualMinutes: elapsedSeconds.clamp(0, _state.focusDuration * 60) ~/ 60,
-        completed: true,
+  void skip() => _finish(completed: false);
+  void _finish({required bool completed}) {
+    if (_breakPhase || _state.status == FocusStatus.idle) {
+      _idle();
+      return;
+    }
+    final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
+    if (elapsed > 0 || completed) {
+      _saveSession(actualMinutes: elapsed, completed: completed);
+    }
+    final long = completed && _state.currentSession % _state.totalSessions == 0;
+    if (completed) {
+      _state = _state.copyWith(
+        currentSession: long ? 1 : _state.currentSession + 1,
       );
     }
-    final nextSession = _state.currentSession + 1;
-    final isLongBreak = _state.currentSession % _state.totalSessions == 0;
-    final breakDuration = isLongBreak ? _state.longBreak : _state.shortBreak;
-    final breakSeconds = breakDuration * 60;
-    _state = _state.copyWith(
-      status: FocusStatus.breakTime,
-      totalSeconds: breakSeconds,
-      remainingSeconds: breakSeconds,
-      currentSession: isLongBreak ? 1 : nextSession,
-    );
-    notifyListeners();
-  }
-
-  void endBreak() {
-    _timer?.cancel();
-    _state = _state.copyWith(
-      status: FocusStatus.idle,
-      totalSeconds: 0,
-      remainingSeconds: 0,
-    );
-    notifyListeners();
+    _begin(long ? _state.longBreak : _state.shortBreak, true);
   }
 
   void _saveSession({required int actualMinutes, required bool completed}) {
-    final now = DateTime.now();
     final session = FocusSessionModel(
-      id: const Uuid().v4(),
+      id: _now().millisecondsSinceEpoch.toString(),
       taskId: _state.taskId,
       taskTitle: _state.taskTitle,
       userId: '',
@@ -237,14 +253,14 @@ class FocusProvider extends ChangeNotifier {
       sessionType: 'focus',
       sessionNumber: _state.currentSession,
       isCompleted: completed,
-      startTime: now.subtract(
+      startTime: _now().subtract(
         Duration(seconds: _state.totalSeconds - _state.remainingSeconds),
       ),
-      endTime: now,
-      createdAt: now,
+      endTime: _now(),
+      createdAt: _now(),
       isSynced: false,
     );
-    unawaited(_db.saveFocusSession(session));
+    _db.saveFocusSession(session);
     _sync.saveFocusSessionToFirestore(session);
     _state = _state.copyWith(sessions: [..._state.sessions, session]);
   }

@@ -1,12 +1,9 @@
 package com.nudgr.nudgr
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import androidx.core.app.ActivityCompat
@@ -15,45 +12,81 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity(), SensorEventListener {
-    private var sensorManager: SensorManager? = null
-    private var inAppListening = false
+class MainActivity : FlutterActivity() {
+    private val STEP_CHANNEL = "com.nudgr.nudgr/step_counter"
+    private var methodChannel: MethodChannel? = null
+    private var permissionResult: MethodChannel.Result? = null
+
+    companion object {
+        var stepChannel: MethodChannel? = null
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val serviceChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            StepContract.CHANNEL,
-        )
-        StepChannelHolder.attach(serviceChannel)
-        serviceChannel.setMethodCallHandler { call, result ->
+
+        val sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+
+        methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STEP_CHANNEL)
+        stepChannel = methodChannel
+        methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
-                StepContract.IS_SENSOR_AVAILABLE -> result.success(stepSensor() != null)
-                StepContract.REQUEST_ACTIVITY_PERMISSION -> {
-                    requestActivityPermission()
+                "isSensorAvailable" -> {
+                    result.success(packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_STEP_COUNTER) ||
+                        sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null)
+                }
+                "requestActivityPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) {
+                            result.success(true)
+                        } else {
+                            if (permissionResult == null) {
+                                permissionResult = result
+                                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 1001)
+                            } else result.error("pending", "Permission request already open", null)
+                        }
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "isActivityPermissionGranted" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        result.success(ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED)
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "notificationVisible" -> {
+                    val manager = getSystemService(android.app.NotificationManager::class.java)
+                    val enabled = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+                    val blocked = Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(StepTrackingService.CHANNEL_ID)?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+                    result.success(enabled && !blocked)
+                }
+                "openNotificationSettings" -> {
+                    val settings = if (Build.VERSION.SDK_INT >= 26 && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() && getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(StepTrackingService.CHANNEL_ID) != null) {
+                        Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, StepTrackingService.CHANNEL_ID)
+                    } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+                    startActivity(settings)
                     result.success(null)
                 }
-                StepContract.IS_ACTIVITY_PERMISSION_GRANTED ->
-                    result.success(hasActivityPermission())
-                StepContract.START_LISTENING -> {
-                    startInAppListening()
+                "startForegroundTracking" -> {
+
+                    val goal = call.argument<Int>("goal") ?: 10000
+                    val intent = Intent(this, StepTrackingService::class.java)
+                        .putExtra("steps", call.argument<Int>("steps") ?: 0)
+                        .putExtra("date", call.argument<String>("date"))
+                        .putExtra(StepTrackingService.EXTRA_GOAL, goal)
+                    ContextCompat.startForegroundService(this, intent)
                     result.success(null)
                 }
-                StepContract.STOP_LISTENING -> {
-                    stopInAppListening()
-                    result.success(null)
-                }
-                StepContract.START_FOREGROUND_TRACKING -> {
-                    startForegroundTracking(call.arguments as? Map<*, *>)
-                    result.success(null)
-                }
-                StepContract.STOP_FOREGROUND_TRACKING -> {
+                "stopForegroundTracking" -> {
+                    getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE).edit().remove(StepTrackingService.PREF_LAST).apply()
                     stopService(Intent(this, StepTrackingService::class.java))
                     result.success(null)
                 }
-                StepContract.SEND_NOTIFICATION -> {
-                    postGoalNotification(call.arguments as? Map<*, *>)
+                "sendNotification" -> {
+                    val title = call.argument<String>("title") ?: ""
+                    val body = call.argument<String>("body") ?: ""
+                    sendNotification(title, body)
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -61,106 +94,33 @@ class MainActivity : FlutterActivity(), SensorEventListener {
         }
     }
 
-    private fun stepSensor(): Sensor? =
-        sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-
-    private fun hasActivityPermission(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACTIVITY_RECOGNITION,
-            ) == PackageManager.PERMISSION_GRANTED
-
-    private fun requestActivityPermission() {
-        if (hasActivityPermission()) {
-            StepChannelHolder.publishPermissionResult(true)
-            return
-        }
-        ActivityCompat.requestPermissions(
-            this,
-            arrayOf(Manifest.permission.ACTIVITY_RECOGNITION),
-            StepContract.PERMISSION_REQUEST_CODE,
-        )
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == StepContract.PERMISSION_REQUEST_CODE) {
-            StepChannelHolder.publishPermissionResult(
-                grantResults.isNotEmpty() &&
-                    grantResults[0] == PackageManager.PERMISSION_GRANTED,
-            )
+        if (requestCode == 1001) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            permissionResult?.success(granted)
+            permissionResult = null
         }
     }
 
-    private fun startInAppListening() {
-        val sensor = stepSensor() ?: return
-        sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        inAppListening = true
-    }
-
-    private fun stopInAppListening() {
-        if (!inAppListening) return
-        inAppListening = false
-        sensorManager?.unregisterListener(this)
-    }
-
-    override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
-        StepChannelHolder.publishStepUpdate(event.values[0].toInt())
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-    private fun startForegroundTracking(arguments: Map<*, *>?) {
-        val intent = Intent(this, StepTrackingService::class.java)
-            .putExtra(
-                StepContract.ARG_BASELINE,
-                (arguments?.get(StepContract.ARG_BASELINE) as? Number)?.toInt() ?: 0,
-            )
-            .putExtra(
-                StepContract.ARG_GOAL,
-                (arguments?.get(StepContract.ARG_GOAL) as? Number)?.toInt() ?: 10000,
-            )
-            .putExtra(
-                StepContract.ARG_STEPS,
-                (arguments?.get(StepContract.ARG_STEPS) as? Number)?.toInt() ?: 0,
-            )
-        try {
-            ContextCompat.startForegroundService(this, intent)
-        } catch (_: Exception) {
-            StepNotifications.postGoalAlert(
-                this,
-                "Step tracking unavailable",
-                "Recent foreground service limits Nudgr from starting step tracking in the background.",
-            )
+    private fun sendNotification(title: String, body: String) {
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        val channel = "step_goals"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(android.app.NotificationChannel(channel, "Step goals",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT))
         }
-    }
-
-    private fun postGoalNotification(arguments: Map<*, *>?) {
-        val title = arguments?.get(StepContract.ARG_TITLE) as? String ?: "Nudgr"
-        val body = arguments?.get(StepContract.ARG_BODY) as? String ?: ""
-        if (StepTrackingService.isRunning) {
-            try {
-                startService(
-                    Intent(this, StepTrackingService::class.java)
-                        .setAction(StepContract.ACTION_SEND_NOTIFICATION)
-                        .putExtra(StepContract.ARG_TITLE, title)
-                        .putExtra(StepContract.ARG_BODY, body),
-                )
-                return
-            } catch (_: Exception) {
-            }
+        if (androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            manager.notify(4243, androidx.core.app.NotificationCompat.Builder(this, channel)
+                .setSmallIcon(R.drawable.ic_step).setContentTitle(title).setContentText(body)
+                .setAutoCancel(true).build())
         }
-        StepNotifications.postGoalAlert(this, title, body)
     }
 
     override fun onDestroy() {
-        stopInAppListening()
+        if (stepChannel === methodChannel) stepChannel = null
+        permissionResult?.success(false)
+        permissionResult = null
         super.onDestroy()
     }
 }

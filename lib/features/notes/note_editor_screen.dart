@@ -1,6 +1,5 @@
 import '../../core/theme/app_text_styles.dart';
 import '../../core/constants/color_constants.dart';
-import '../../core/utils/responsive.dart';
 import '../../core/utils/validators.dart';
 
 import 'package:flutter/material.dart';
@@ -12,6 +11,7 @@ import 'notes_provider.dart';
 
 class _FormattedTextEditingController extends TextEditingController {
   _FormattedTextEditingController({super.text});
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -24,6 +24,7 @@ class _FormattedTextEditingController extends TextEditingController {
     int lastEnd = 0;
     final stack = <String>[];
     final baseStyle = style ?? const TextStyle();
+
     for (final match in tagRegex.allMatches(text)) {
       if (match.start > lastEnd) {
         spans.add(
@@ -78,7 +79,9 @@ class _FormattedTextEditingController extends TextEditingController {
 
 class NoteEditorScreen extends StatefulWidget {
   final NoteModel? note;
+
   const NoteEditorScreen({super.key, this.note});
+
   @override
   State<NoteEditorScreen> createState() => _NoteEditorScreenState();
 }
@@ -89,6 +92,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late FocusNode _contentFocusNode;
   bool _isPinned = false;
   bool _saved = false;
+
   @override
   void initState() {
     super.initState();
@@ -110,12 +114,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   void _toggleFormatting(String tag) {
     final text = _contentController.text;
-    var selection = _contentController.selection;
-    if (!selection.isValid || selection.baseOffset < 0) {
-      selection = TextSelection.collapsed(offset: text.length);
-    }
+    final selection = _contentController.selection;
     final openTag = '[$tag]';
     final closeTag = '[/$tag]';
+
     List<int>? findEnclosingPair(String s, int rangeStart, int rangeEnd) {
       int openIdx = -1;
       int depth = 0;
@@ -138,6 +140,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         }
       }
       if (openIdx < 0) return null;
+
       int closeIdx = -1;
       depth = 0;
       for (int i = openIdx + openTag.length; i < s.length; i++) {
@@ -165,6 +168,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (!selection.isCollapsed) {
       final start = selection.start;
       final end = selection.end;
+
       final pair = findEnclosingPair(text, end, start);
       if (pair != null) {
         final innerStart = pair[0] + openTag.length;
@@ -231,25 +235,45 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void _insertLinePrefix(String prefix) {
     final text = _contentController.text;
     final selection = _contentController.selection;
-    final cursor = !selection.isValid || selection.baseOffset < 0
-        ? text.length
-        : selection.baseOffset;
-    final beforeCursor = text.substring(0, cursor);
+    final beforeCursor = text.substring(0, selection.baseOffset);
     final lineStart = beforeCursor.lastIndexOf('\n') + 1;
     final newText =
         text.substring(0, lineStart) + prefix + text.substring(lineStart);
     _contentController.value = TextEditingValue(
       text: newText,
-      selection: TextSelection.collapsed(offset: cursor + prefix.length),
+      selection: TextSelection.collapsed(
+        offset: selection.baseOffset + prefix.length,
+      ),
     );
     _contentFocusNode.requestFocus();
   }
 
+  bool _saving = false;
+  Future<void> _saveAndClose() async {
+    if (_saving || _saved) return;
+    _saving = true;
+    try {
+      await _saveNote();
+      if (!mounted) return;
+      _saved = true;
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save this note. Please try again.'),
+          ),
+        );
+      }
+    } finally {
+      _saving = false;
+    }
+  }
+
   Future<void> _saveNote() async {
-    if (_saved) return;
-    _saved = true;
     final now = DateTime.now();
     final provider = context.read<NotesProvider>();
+
     final title = InputValidators.clampLength(
       _titleController.text.trim().isNotEmpty
           ? _titleController.text.trim()
@@ -260,6 +284,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _contentController.text,
       InputValidators.maxNoteContentLength,
     );
+
     if (widget.note != null) {
       final updated = widget.note!.copyWith(
         title: title,
@@ -271,6 +296,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       await provider.updateNote(updated);
     } else {
       if (title == 'Untitled' && content.trim().isEmpty) return;
+
       await provider.addNote(
         NoteModel(
           id: const Uuid().v4(),
@@ -287,25 +313,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark
-        ? const Color(0xFF1A1A2E)
-        : Theme.of(context).scaffoldBackgroundColor;
-    final cardColor = isDark
-        ? const Color(0xFF232340)
-        : Theme.of(context).cardTheme.color ??
-              Theme.of(context).colorScheme.surface;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final hintColor = (isDark ? Colors.white : Colors.black).withValues(
-      alpha: 0.3,
-    );
-    final subtitleColor = (isDark ? Colors.white : Colors.black).withValues(
-      alpha: 0.5,
-    );
+    final colors=Theme.of(context).colorScheme;
+    final bgColor=Theme.of(context).scaffoldBackgroundColor;
+    final cardColor=colors.surface;
+    final textColor=colors.onSurface;
+    final hintColor=colors.onSurfaceVariant;
+    final subtitleColor=colors.onSurfaceVariant;
+
     return PopScope(
-      canPop: true,
+      canPop: _saved,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop && !_saved) await _saveNote();
+        if (!didPop) await _saveAndClose();
       },
       child: Scaffold(
         backgroundColor: bgColor,
@@ -319,9 +337,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               color: textColor,
             ),
             onPressed: () async {
-              if (!_saved) await _saveNote();
-              if (!mounted) return;
-              Navigator.pop(this.context);
+              await _saveAndClose();
             },
           ),
           title: Column(
@@ -348,9 +364,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             IconButton(
               icon: Icon(Icons.check_rounded, size: 22, color: textColor),
               onPressed: () async {
-                if (!_saved) await _saveNote();
-                if (!mounted) return;
-                Navigator.pop(this.context);
+                await _saveAndClose();
               },
             ),
             IconButton(
@@ -413,10 +427,24 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   );
                   if (confirmed != true) return;
                   if (!mounted) return;
+                  try {
+                    await this.context.read<NotesProvider>().deleteNote(
+                      widget.note!.id,
+                    );
+                  } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Could not delete note. Please try again.',
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                  if (!mounted) return;
                   _saved = true;
-                  this.context.read<NotesProvider>().deleteNote(
-                    widget.note!.id,
-                  );
                   Navigator.pop(this.context);
                 },
               ),
@@ -425,69 +453,67 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         ),
         body: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
-          child: ResponsiveContent(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: TextField(
-                    controller: _titleController,
-                    style: AppTextStyles.googleSans(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: TextField(
+                  controller: _titleController,
+                  style: AppTextStyles.googleSans(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Title',
+                    hintStyle: AppTextStyles.googleSans(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
+                      color: hintColor,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    isDense: true,
+                  ),
+                  maxLines: null,
+                ),
+              ),
+              _buildFormatToolbar(cardColor, textColor),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: TextField(
+                    controller: _contentController,
+                    focusNode: _contentFocusNode,
+                    style: AppTextStyles.googleSans(
+                      fontSize: 15,
+                      height: 1.6,
                       color: textColor,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Title',
+                      hintText: 'Start typing...',
                       hintStyle: AppTextStyles.googleSans(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
                         color: hintColor,
                       ),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
+                      contentPadding: const EdgeInsets.all(16),
                       isDense: true,
                     ),
                     maxLines: null,
+                    expands: true,
+                    keyboardType: TextInputType.multiline,
                   ),
                 ),
-                _buildFormatToolbar(cardColor, textColor),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: TextField(
-                      controller: _contentController,
-                      focusNode: _contentFocusNode,
-                      style: AppTextStyles.googleSans(
-                        fontSize: 15,
-                        height: 1.6,
-                        color: textColor,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Start typing...',
-                        hintStyle: AppTextStyles.googleSans(
-                          fontSize: 15,
-                          color: hintColor,
-                        ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.all(16),
-                        isDense: true,
-                      ),
-                      maxLines: null,
-                      expands: true,
-                      keyboardType: TextInputType.multiline,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

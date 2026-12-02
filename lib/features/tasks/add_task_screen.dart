@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import '../../core/theme/app_text_styles.dart';
 
 import 'package:flutter/material.dart';
@@ -8,7 +6,6 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/constants/color_constants.dart';
 import '../../core/utils/helpers.dart';
-import '../../core/utils/responsive.dart';
 import '../../core/utils/validators.dart';
 import '../../shared/models/task_model.dart';
 import 'tasks_provider.dart';
@@ -16,6 +13,7 @@ import 'tasks_provider.dart';
 class AddTaskScreen extends StatefulWidget {
   final TaskModel? existingTask;
   const AddTaskScreen({super.key, this.existingTask});
+
   @override
   State<AddTaskScreen> createState() => _AddTaskScreenState();
 }
@@ -28,34 +26,26 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   DateTime? _dueDate;
   TimeOfDay? _dueTime;
   String? _categoryId;
-  String? _categoryName;
   bool _isRecurring = false;
   String _recurrencePattern = 'daily';
   final List<SubTaskModel> _subtasks = [];
-  bool _isSaving = false;
-  bool _isSavingCompleted = false;
-  DateTime? _completedAt;
-  bool get _isEditing => widget.existingTask != null;
+
   @override
   void initState() {
     super.initState();
     final task = widget.existingTask;
-    if (task != null) {
-      _titleController.text = task.title;
-      _descriptionController.text = task.description ?? '';
-      _priority = task.priority;
-      _dueDate = task.dueDate;
-      _dueTime = task.dueTime == null
-          ? null
-          : TimeOfDay.fromDateTime(task.dueTime!);
-      _categoryId = task.categoryId;
-      _categoryName = task.categoryName;
-      _isRecurring = task.isRecurring;
-      _recurrencePattern = task.recurrencePattern ?? 'daily';
-      _subtasks.addAll(task.subtasks);
-      _isSavingCompleted = task.isCompleted;
-      _completedAt = task.completedAt;
-    }
+    if (task == null) return;
+    _titleController.text = task.title;
+    _descriptionController.text = task.description ?? '';
+    _priority = task.priority;
+    _dueDate = task.dueDate;
+    _dueTime = task.dueTime == null
+        ? null
+        : TimeOfDay.fromDateTime(task.dueTime!);
+    _categoryId = task.categoryId;
+    _isRecurring = task.isRecurring;
+    _recurrencePattern = task.recurrencePattern ?? 'daily';
+    _subtasks.addAll(task.subtasks);
   }
 
   @override
@@ -66,15 +56,13 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   }
 
   Future<void> _selectDate() async {
-    final now = DateTime.now();
-    final firstDate = _dueDate != null && _dueDate!.isBefore(now)
-        ? _dueDate!
-        : now;
     final date = await showDatePicker(
       context: context,
-      initialDate: _dueDate ?? now,
-      firstDate: firstDate,
-      lastDate: now.add(const Duration(days: 365)),
+      initialDate: _dueDate ?? DateTime.now(),
+      firstDate: _dueDate != null && _dueDate!.isBefore(DateTime.now())
+          ? _dueDate!
+          : DateTime.now(),
+      lastDate: DateTime((_dueDate?.year ?? DateTime.now().year) + 100, 12, 31),
     );
     if (date != null) setState(() => _dueDate = date);
   }
@@ -84,11 +72,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       context: context,
       initialTime: _dueTime ?? TimeOfDay.now(),
     );
-    if (time == null) return;
-    setState(() {
-      _dueTime = time;
-      _dueDate ??= DateTime.now();
-    });
+    if (time != null) setState(() => _dueTime = time);
   }
 
   void _addSubtask() {
@@ -141,102 +125,73 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     ('personal', 'Personal'),
     ('fitness', 'Fitness'),
   ];
-  void _saveTask() {
-    if (_isSaving) return;
+
+  bool _saving = false;
+  Future<void> _saveTask() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isSaving = true);
+
     final now = DateTime.now();
-    final existing = widget.existingTask;
-    final task = existing != null
-        ? existing.copyWith(
-            title: InputValidators.clampLength(
-              _titleController.text.trim(),
-              InputValidators.maxTaskTitleLength,
-            ),
-            description: _descriptionController.text.trim().isNotEmpty
-                ? InputValidators.clampLength(
-                    _descriptionController.text.trim(),
-                    InputValidators.maxTaskDescriptionLength,
-                  )
-                : null,
-            priority: _priority,
-            dueDate: _dueDate,
-            dueTime: _dueTime != null
-                ? DateTime(
-                    _dueDate?.year ?? now.year,
-                    _dueDate?.month ?? now.month,
-                    _dueDate?.day ?? now.day,
-                    _dueTime!.hour,
-                    _dueTime!.minute,
-                  )
-                : null,
-            categoryId: _categoryId,
-            categoryName: _categoryId == null
-                ? null
-                : (_categoryName ??
-                      _categoryLabels
-                          .firstWhere(
-                            (c) => c.$1 == _categoryId,
-                            orElse: () => ('', _categoryId!),
-                          )
-                          .$2),
-            isRecurring: _isRecurring,
-            recurrencePattern: _isRecurring ? _recurrencePattern : null,
-            subtasks: List<SubTaskModel>.from(_subtasks),
-            isCompleted: _isSavingCompleted,
-            completedAt: _completedAt,
-            clearCompletedAt: _completedAt == null,
-            updatedAt: now,
-            isSynced: false,
-          )
-        : TaskModel(
-            id: const Uuid().v4(),
-            title: InputValidators.clampLength(
-              _titleController.text.trim(),
-              InputValidators.maxTaskTitleLength,
-            ),
-            description: _descriptionController.text.trim().isNotEmpty
-                ? InputValidators.clampLength(
-                    _descriptionController.text.trim(),
-                    InputValidators.maxTaskDescriptionLength,
-                  )
-                : null,
-            priority: _priority,
-            dueDate: _dueDate,
-            dueTime: _dueTime != null
-                ? DateTime(
-                    _dueDate?.year ?? now.year,
-                    _dueDate?.month ?? now.month,
-                    _dueDate?.day ?? now.day,
-                    _dueTime!.hour,
-                    _dueTime!.minute,
-                  )
-                : null,
-            categoryId: _categoryId,
-            categoryName: _categoryId == null
-                ? null
-                : (_categoryName ??
-                      _categoryLabels
-                          .firstWhere(
-                            (c) => c.$1 == _categoryId,
-                            orElse: () => ('', _categoryId!),
-                          )
-                          .$2),
-            isRecurring: _isRecurring,
-            recurrencePattern: _isRecurring ? _recurrencePattern : null,
-            subtasks: List<SubTaskModel>.from(_subtasks),
-            userId: '',
-            createdAt: now,
-            updatedAt: now,
-          );
-    final tasksProvider = context.read<TasksProvider>();
-    final navigator = Navigator.of(context);
-    if (existing != null) {
-      unawaited(tasksProvider.updateTask(task));
-    } else {
-      unawaited(tasksProvider.addTask(task));
+    final task = TaskModel(
+      id: widget.existingTask?.id ?? const Uuid().v4(),
+      title: InputValidators.clampLength(
+        _titleController.text.trim(),
+        InputValidators.maxTaskTitleLength,
+      ),
+      description: _descriptionController.text.trim().isNotEmpty
+          ? InputValidators.clampLength(
+              _descriptionController.text.trim(),
+              InputValidators.maxTaskDescriptionLength,
+            )
+          : null,
+      priority: _priority,
+      dueDate: _dueDate,
+      dueTime: _dueTime != null
+          ? DateTime(
+              _dueDate?.year ?? now.year,
+              _dueDate?.month ?? now.month,
+              _dueDate?.day ?? now.day,
+              _dueTime!.hour,
+              _dueTime!.minute,
+            )
+          : null,
+      categoryId: _categoryId,
+      categoryName: _categoryId == null
+          ? null
+          : _categoryLabels
+                .firstWhere(
+                  (c) => c.$1 == _categoryId,
+                  orElse: () => ('', _categoryId!),
+                )
+                .$2,
+      isRecurring: _isRecurring,
+      recurrencePattern: _isRecurring ? _recurrencePattern : null,
+      subtasks: _subtasks,
+      isCompleted: widget.existingTask?.isCompleted ?? false,
+      completedAt: widget.existingTask?.completedAt,
+      tags: widget.existingTask?.tags ?? [],
+      reminderTime: widget.existingTask?.reminderTime,
+      isSynced: false,
+      userId: widget.existingTask?.userId ?? '',
+      createdAt: widget.existingTask?.createdAt ?? now,
+      updatedAt: now,
+    );
+
+    _saving = true;
+    try {
+      await context.read<TasksProvider>().updateTask(task);
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save this task. Please try again.'),
+          ),
+        );
+      }
+    } finally {
+      _saving = false;
     }
-    navigator.pop();
   }
 
   Color _getPriorityColor(String priority) {
@@ -248,7 +203,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final surfaceColor = isDark
-        ? const Color(0xFF1E1E2E)
+        ? const Color(0xFF252D27)
         : theme.colorScheme.surface;
     final cardColor = isDark
         ? Colors.white.withValues(alpha: 0.06)
@@ -263,12 +218,13 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     final labelColor = isDark
         ? Colors.white70
         : theme.colorScheme.onSurface.withValues(alpha: 0.7);
-    final focusColor = ColorConstants.primary;
+    final focusColor = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       backgroundColor: surfaceColor,
       appBar: AppBar(
         title: Text(
-          _isEditing ? 'Edit Task' : 'New Task',
+          widget.existingTask == null ? 'New Task' : 'Edit Task',
           style: AppTextStyles.googleSans(
             fontSize: 20,
             fontWeight: FontWeight.w600,
@@ -282,56 +238,54 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         ),
       ),
       body: SafeArea(
-        child: ResponsiveContent(
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              children: [
-                _buildTitleField(
-                  textColor,
-                  hintColor,
-                  cardColor,
-                  borderColor,
-                  focusColor,
-                ),
-                const SizedBox(height: 16),
-                _buildDescriptionField(
-                  textColor,
-                  hintColor,
-                  cardColor,
-                  borderColor,
-                  focusColor,
-                ),
-                const SizedBox(height: 20),
-                _buildPrioritySection(
-                  isDark,
-                  textColor,
-                  labelColor,
-                  borderColor,
-                  cardColor,
-                ),
-                const SizedBox(height: 16),
-                _buildDateRow(isDark, cardColor, borderColor, labelColor),
-                const SizedBox(height: 12),
-                _buildTimeRow(isDark, cardColor, borderColor, labelColor),
-                const SizedBox(height: 12),
-                _buildRecurrenceRow(isDark, cardColor, borderColor, labelColor),
-                const SizedBox(height: 20),
-                _buildCategorySection(
-                  isDark,
-                  textColor,
-                  labelColor,
-                  borderColor,
-                  cardColor,
-                ),
-                const SizedBox(height: 16),
-                _buildSubtasksSection(isDark, labelColor, cardColor),
-                const SizedBox(height: 24),
-                _buildSaveButton(),
-                const SizedBox(height: 16),
-              ],
-            ),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            children: [
+              _buildTitleField(
+                textColor,
+                hintColor,
+                cardColor,
+                borderColor,
+                focusColor,
+              ),
+              const SizedBox(height: 16),
+              _buildDescriptionField(
+                textColor,
+                hintColor,
+                cardColor,
+                borderColor,
+                focusColor,
+              ),
+              const SizedBox(height: 20),
+              _buildPrioritySection(
+                isDark,
+                textColor,
+                labelColor,
+                borderColor,
+                cardColor,
+              ),
+              const SizedBox(height: 16),
+              _buildDateRow(isDark, cardColor, borderColor, labelColor),
+              const SizedBox(height: 12),
+              _buildTimeRow(isDark, cardColor, borderColor, labelColor),
+              const SizedBox(height: 12),
+              _buildRecurrenceRow(isDark, cardColor, borderColor, labelColor),
+              const SizedBox(height: 20),
+              _buildCategorySection(
+                isDark,
+                textColor,
+                labelColor,
+                borderColor,
+                cardColor,
+              ),
+              const SizedBox(height: 16),
+              _buildSubtasksSection(isDark, labelColor, cardColor),
+              const SizedBox(height: 24),
+              _buildSaveButton(),
+              const SizedBox(height: 16),
+            ],
           ),
         ),
       ),
@@ -454,6 +408,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       ('high', 'High', Icons.arrow_upward_rounded),
       ('urgent', 'Urgent', Icons.priority_high_rounded),
     ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -564,66 +519,58 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       onTap: () {
         showModalBottomSheet(
           context: context,
-          isScrollControlled: true,
           backgroundColor: isDark
-              ? const Color(0xFF2A2A3E)
+              ? const Color(0xFF394539)
               : Theme.of(context).colorScheme.surface,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
           ),
           builder: (ctx) => SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 12),
-                    Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.black26,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Recurrence',
-                      style: AppTextStyles.googleSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ListTile(
-                      title: Text('None', style: AppTextStyles.googleSans()),
-                      onTap: () {
-                        setState(() => _isRecurring = false);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                    ...['daily', 'weekly', 'monthly'].map(
-                      (pattern) => ListTile(
-                        title: Text(
-                          pattern[0].toUpperCase() + pattern.substring(1),
-                          style: AppTextStyles.googleSans(),
-                        ),
-                        onTap: () {
-                          setState(() {
-                            _isRecurring = true;
-                            _recurrencePattern = pattern;
-                          });
-                          Navigator.pop(ctx);
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black26,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                Text(
+                  'Recurrence',
+                  style: AppTextStyles.googleSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  title: Text('None', style: AppTextStyles.googleSans()),
+                  onTap: () {
+                    setState(() => _isRecurring = false);
+                    Navigator.pop(ctx);
+                  },
+                ),
+                ...['daily', 'weekly', 'monthly'].map(
+                  (pattern) => ListTile(
+                    title: Text(
+                      pattern[0].toUpperCase() + pattern.substring(1),
+                      style: AppTextStyles.googleSans(),
+                    ),
+                    onTap: () {
+                      setState(() {
+                        _isRecurring = true;
+                        _recurrencePattern = pattern;
+                      });
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
         );
@@ -654,7 +601,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             Icon(
               icon,
               size: 20,
-              color: isSet ? ColorConstants.primary : labelColor,
+              color: isSet ? Theme.of(context).colorScheme.primary : labelColor,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -686,11 +633,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   ) {
     final categories = [
       ('none', 'None', isDark ? Colors.white24 : Colors.grey),
-      ('work', 'Work', ColorConstants.primary),
+      ('work', 'Work', Theme.of(context).colorScheme.primary),
       ('study', 'Study', ColorConstants.secondary),
       ('personal', 'Personal', ColorConstants.warning),
       ('fitness', 'Fitness', ColorConstants.success),
     ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -819,7 +767,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 Icon(
                   Icons.add_rounded,
                   size: 20,
-                  color: ColorConstants.primary,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -827,7 +775,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                   style: AppTextStyles.googleSans(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: ColorConstants.primary,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ],
@@ -844,8 +792,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       child: ElevatedButton(
         onPressed: _saveTask,
         style: ElevatedButton.styleFrom(
-          backgroundColor: ColorConstants.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          foregroundColor: Theme.of(context).colorScheme.onPrimary,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -857,7 +805,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           style: AppTextStyles.googleSans(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.onPrimary,
           ),
         ),
       ),

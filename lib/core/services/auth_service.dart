@@ -7,8 +7,6 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/models/user_model.dart';
-import '../config/firebase_configuration.dart';
-import '../platform/platform_capabilities.dart';
 import '../utils/validators.dart';
 
 class AuthService {
@@ -17,18 +15,15 @@ class AuthService {
   fb.FirebaseAuth get _firebaseAuth => fb.FirebaseAuth.instance;
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   UserModel? _currentUser;
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    clientId:
-        PlatformCapabilities.isWeb &&
-            FirebaseConfiguration.googleWebClientId.isNotEmpty
-        ? FirebaseConfiguration.googleWebClientId
-        : null,
-  );
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
+
   static const String _authVersionKey = 'auth_version';
   static const String _currentAuthVersion = '2.0';
   static const String _explicitLogoutKey = 'session_ended';
   bool _explicitLogout = false;
+
   AuthService._();
+
   static AuthService getInstance() {
     _instance ??= AuthService._();
     return _instance!;
@@ -36,14 +31,18 @@ class AuthService {
 
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
+
     final savedVersion = _prefs!.getString(_authVersionKey);
     if (savedVersion != _currentAuthVersion) {
       await _prefs!.remove('current_user');
       await _prefs!.remove('registered_users');
       await _prefs!.setString(_authVersionKey, _currentAuthVersion);
     }
+
     _explicitLogout = _prefs!.getBool(_explicitLogoutKey) ?? false;
+
     _loadCurrentUser();
+
     if (_currentUser == null && !_explicitLogout) {
       await restoreLastActiveLocalSession();
     }
@@ -51,6 +50,7 @@ class AuthService {
 
   Future<void> completeRestore() async {
     if (_explicitLogout) return;
+
     if (_currentUser == null) {
       try {
         await restoreSessionFromFirebase().timeout(const Duration(seconds: 6));
@@ -58,14 +58,18 @@ class AuthService {
         _currentUser = null;
       }
     }
+
     if (_currentUser == null) return;
+
     if (!_currentUser!.isGoogleAccount) return;
+
     try {
       final fbUser = _firebaseAuth.currentUser;
       if (fbUser == null || fbUser.uid != _currentUser!.id) return;
     } catch (_) {
       return;
     }
+
     try {
       final doc = await _usersRef.doc(_currentUser!.id).get();
       if (doc.exists) {
@@ -79,8 +83,10 @@ class AuthService {
 
   UserModel? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null;
+
   CollectionReference get _usernamesRef => _firestore.collection('usernames');
   CollectionReference get _usersRef => _firestore.collection('users');
+
   void _loadCurrentUser() {
     try {
       final jsonString = _prefs!.getString('current_user');
@@ -97,6 +103,7 @@ class AuthService {
 
   Future<UserModel?> restoreSessionFromFirebase() async {
     fb.User? fbUser = _firebaseAuth.currentUser;
+
     if (fbUser == null) {
       try {
         fbUser = await _firebaseAuth
@@ -109,29 +116,23 @@ class AuthService {
         fbUser = null;
       }
     }
+
     if (fbUser == null) {
       return null;
     }
+
     if (_currentUser != null && _currentUser!.id == fbUser.uid) {
       return _currentUser;
     }
+
     final email = fbUser.email ?? '';
     final displayName = fbUser.displayName ?? email.split('@').first;
     final now = DateTime.now().toIso8601String();
-    final users = _getRegisteredUsers();
-    final uid = fbUser.uid;
-    final index = users.indexWhere((u) => u['id'] == uid);
-    final storedUsername = index >= 0
-        ? users[index]['username'] as String?
-        : null;
-    final username = storedUsername != null && storedUsername.isNotEmpty
-        ? storedUsername
-        : await _uniqueUsername(displayName);
     final userData = <String, dynamic>{
       'id': fbUser.uid,
       'email': email,
       'displayName': displayName,
-      'username': username,
+      'username': InputValidators.sanitizeUsername(displayName),
       'photoUrl': fbUser.photoURL,
       'bio': null,
       'isOnline': true,
@@ -140,27 +141,48 @@ class AuthService {
       'updatedAt': now,
       'preferences': <String, dynamic>{},
       'statistics': <String, dynamic>{},
-      'isGoogleAccount': _detectGoogleAccount(fbUser),
+      'isGoogleAccount':
+          (await fbUser.getIdTokenResult()).signInProvider == 'google.com',
     };
+
+    final users = _getRegisteredUsers();
+    final index = users.indexWhere((u) => u['id'] == fbUser?.uid);
+    if (index >= 0) {
+      final stored = Map<String, dynamic>.from(users[index]);
+      stored.forEach((k, v) {
+        if (v != null && (userData[k] == null || userData[k] == '')) {
+          userData[k] = v;
+        }
+      });
+      userData['id'] = fbUser.uid;
+      userData['email'] = userData['email'] == ''
+          ? (stored['email'] ?? email)
+          : userData['email'];
+    }
+
     final restored = UserModel.fromJson(userData);
     _currentUser = restored;
     _prefs!.setBool(_explicitLogoutKey, false);
     _explicitLogout = false;
     await _prefs!.setString('current_user', jsonEncode(restored.toJson()));
+
     if (index >= 0) {
       users[index] = userData;
     } else {
       users.add(userData);
     }
     await _saveRegisteredUsers(users);
+
     return restored;
   }
 
   Future<UserModel?> restoreLastActiveLocalSession() async {
     final users = _getRegisteredUsers();
     if (users.isEmpty) return null;
+
     DateTime? latest(DateTime? a, DateTime? b) =>
         (a == null || (b != null && b.isAfter(a))) ? b : a;
+
     Map<String, dynamic>? best;
     DateTime? bestTime;
     for (final u in users) {
@@ -174,6 +196,7 @@ class AuthService {
       }
     }
     best ??= users.last;
+
     final restored = UserModel.fromJson(best);
     _currentUser = restored;
     _prefs!.setBool(_explicitLogoutKey, false);
@@ -186,16 +209,12 @@ class AuthService {
     return input.contains('@') && input.contains('.');
   }
 
-  bool _detectGoogleAccount(fb.User fbUser) {
-    if (fbUser.isAnonymous) return false;
-    return fbUser.providerData.any((info) => info.providerId == 'google.com');
-  }
-
   Future<UserModel> login({
     required String email,
     required String password,
   }) async {
     final input = email.trim().toLowerCase();
+
     String resolvedEmail = input;
     if (!_isEmail(input)) {
       try {
@@ -206,13 +225,14 @@ class AuthService {
         throw Exception('No account found with this username');
       }
     }
+
     try {
       final userCredential = await _firebaseAuth
           .signInWithEmailAndPassword(email: resolvedEmail, password: password)
           .timeout(const Duration(seconds: 15));
       final fbUser = userCredential.user;
       if (fbUser == null) throw Exception('Firebase sign in failed');
-      return await _handleFirebaseLogin(fbUser, resolvedEmail);
+      return _handleFirebaseLogin(fbUser, resolvedEmail);
     } on TimeoutException {
       throw Exception(
         'Network timeout. Please check your connection and try again.',
@@ -230,7 +250,7 @@ class AuthService {
     }
   }
 
-  Future<UserModel> _handleFirebaseLogin(fb.User fbUser, String email) async {
+  UserModel _handleFirebaseLogin(fb.User fbUser, String email) {
     final users = _getRegisteredUsers();
     int existingIndex = -1;
     for (int i = 0; i < users.length; i++) {
@@ -240,19 +260,21 @@ class AuthService {
         break;
       }
     }
+
     Map<String, dynamic> userData;
+
     if (existingIndex >= 0) {
       userData = Map<String, dynamic>.from(users[existingIndex]);
       userData['isOnline'] = true;
       userData['lastSeen'] = DateTime.now().toIso8601String();
       userData['email'] = fbUser.email ?? email;
-      userData['isGoogleAccount'] = _detectGoogleAccount(fbUser);
+      userData['isGoogleAccount'] = false;
       users[existingIndex] = userData;
       _saveRegisteredUsers(users);
     } else {
       final now = DateTime.now().toIso8601String();
       final displayName = fbUser.displayName ?? email.split('@').first;
-      final username = await _uniqueUsername(displayName);
+      final username = InputValidators.sanitizeUsername(displayName);
       userData = <String, dynamic>{
         'id': fbUser.uid,
         'email': fbUser.email ?? email,
@@ -271,12 +293,13 @@ class AuthService {
           'totalNotes': 0,
           'focusMinutes': 0,
         },
-        'isGoogleAccount': _detectGoogleAccount(fbUser),
+        'isGoogleAccount': false,
       };
       users.add(userData);
       _saveRegisteredUsers(users);
       _syncUserToFirestore(userData);
     }
+
     final userModel = UserModel.fromJson(userData);
     _currentUser = userModel;
     _prefs!.setBool(_explicitLogoutKey, false);
@@ -308,6 +331,7 @@ class AuthService {
     final finalUsername = InputValidators.sanitizeUsername(
       (username != null && username.isNotEmpty) ? username : displayName,
     );
+
     try {
       final usernameDoc = await _usernamesRef
           .doc(finalUsername)
@@ -319,6 +343,7 @@ class AuthService {
     } catch (e) {
       if (e.toString().contains('Username already taken')) rethrow;
     }
+
     fb.User? fbUser;
     try {
       final userCredential = await _firebaseAuth
@@ -344,24 +369,13 @@ class AuthService {
       throw Exception('Registration failed. Please try again.');
     }
     if (fbUser == null) throw Exception('Firebase registration failed');
-    String claimedUsername = finalUsername;
-    try {
-      await _claimUsernameMapping(
-        claimedUsername,
-        normalizedEmail,
-        fbUser.uid,
-      );
-    } catch (e) {
-      if (!e.toString().contains('Username already taken')) rethrow;
-      claimedUsername = await _uniqueUsername(claimedUsername);
-      await _claimUsernameMapping(claimedUsername, normalizedEmail, fbUser.uid);
-    }
+
     final now = DateTime.now().toIso8601String();
     final userData = <String, dynamic>{
       'id': fbUser.uid,
       'email': normalizedEmail,
       'displayName': displayName,
-      'username': claimedUsername,
+      'username': finalUsername,
       'photoUrl': fbUser.photoURL,
       'bio': null,
       'isOnline': true,
@@ -377,94 +391,55 @@ class AuthService {
       },
       'isGoogleAccount': false,
     };
+
     final users = _getRegisteredUsers();
     users.add(userData);
     _saveRegisteredUsers(users);
+
     final userModel = UserModel.fromJson(userData);
     _currentUser = userModel;
     _prefs!.setBool(_explicitLogoutKey, false);
     _explicitLogout = false;
     _prefs!.setString('current_user', jsonEncode(userModel.toJson()));
+
+    _syncUsernameMapping(finalUsername, normalizedEmail, fbUser.uid);
     _syncUserToFirestore(userData);
+
     return userModel;
   }
 
   Future<UserModel> signInWithGoogle() async {
-    if (PlatformCapabilities.isWeb &&
-        FirebaseConfiguration.googleWebClientId.isEmpty) {
-      throw Exception(
-        'Google sign-in is not configured for this web build. '
-        'Build with GOOGLE_WEB_CLIENT_ID.',
-      );
-    }
-    final GoogleSignInAccount? googleUser;
-    try {
-      googleUser = await _googleSignIn.signIn();
-    } on Exception catch (e) {
-      throw Exception(_googleSignInErrorText(e));
-    }
+    final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
     if (googleUser == null) {
       throw Exception('Google sign in was cancelled');
     }
-    GoogleSignInAuthentication googleAuth;
+
+    final fb.User? fbUser;
     try {
-      googleAuth = await googleUser.authentication;
-    } on Exception catch (e) {
-      throw Exception(_googleSignInErrorText(e));
-    }
-    if (googleAuth.idToken == null && googleAuth.accessToken == null) {
-      throw Exception(
-        'Google sign-in tokens are unavailable. The app signing key is not '
-        'registered in the Firebase console yet.',
+      final auth = await googleUser.authentication.timeout(const Duration(seconds: 20));
+      final credential = fb.GoogleAuthProvider.credential(
+        accessToken: auth.accessToken,
+        idToken: auth.idToken,
       );
-    }
-    fb.User? fbUser;
-    Object? lastError;
-    for (var attempt = 1; attempt <= 3; attempt++) {
-      try {
-        final credential = fb.GoogleAuthProvider.credential(
-          accessToken: googleAuth.accessToken,
-          idToken: googleAuth.idToken,
-        );
-        final userCredential = await _firebaseAuth
-            .signInWithCredential(credential)
-            .timeout(const Duration(seconds: 30));
-        fbUser = userCredential.user;
-        break;
-      } on TimeoutException catch (e) {
-        lastError = e;
-      } catch (e) {
-        lastError = e;
-        final text = e.toString().toLowerCase();
-        final isRetryable =
-            text.contains('timeout') ||
-            text.contains('network') ||
-            text.contains('network_error') ||
-            text.contains('integrated');
-        if (!isRetryable) rethrow;
+      final signedIn = await _firebaseAuth.signInWithCredential(credential)
+          .timeout(const Duration(seconds: 20));
+      fbUser = signedIn.user;
+    } on TimeoutException {
+      throw Exception('Google sign-in timed out. Check your connection and try again.');
+    } on fb.FirebaseAuthException catch (e) {
+      if (e.code == 'invalid-credential') {
+        throw Exception('Google could not verify your sign-in. Choose your account again.');
       }
-      if (attempt < 3) {
-        await Future.delayed(Duration(milliseconds: 800 * attempt));
-        try {
-          googleAuth = await googleUser.authentication;
-        } catch (_) {}
-      }
+      throw Exception(_firebaseAuthErrorMessage(e));
     }
-    if (fbUser == null) {
-      if (lastError != null &&
-          (lastError.toString().contains('timeout') ||
-              lastError.toString().toLowerCase().contains('network'))) {
-        throw Exception(
-          'Network issue while signing in. Check your connection and try again.',
-        );
-      }
-      throw Exception('Google sign in failed. Please try again.');
-    }
+    if (fbUser == null) throw Exception('Google sign-in did not finish. Try again.');
+
     final email = fbUser.email ?? googleUser.email;
     final displayName =
         fbUser.displayName ?? googleUser.displayName ?? email.split('@').first;
     final photoUrl = fbUser.photoURL ?? googleUser.photoUrl;
     final normalizedEmail = email.toLowerCase();
+
     final users = _getRegisteredUsers();
     int existingIndex = -1;
     for (int i = 0; i < users.length; i++) {
@@ -474,7 +449,9 @@ class AuthService {
         break;
       }
     }
+
     Map<String, dynamic> userData;
+
     if (existingIndex >= 0) {
       userData = Map<String, dynamic>.from(users[existingIndex]);
       userData['isOnline'] = true;
@@ -486,7 +463,7 @@ class AuthService {
       _saveRegisteredUsers(users);
     } else {
       final now = DateTime.now().toIso8601String();
-      final username = await _uniqueUsername(displayName);
+      final username = InputValidators.sanitizeUsername(displayName);
       userData = <String, dynamic>{
         'id': fbUser.uid,
         'email': normalizedEmail,
@@ -511,6 +488,7 @@ class AuthService {
       _saveRegisteredUsers(users);
       _syncUserToFirestore(userData);
     }
+
     final userModel = UserModel.fromJson(userData);
     _currentUser = userModel;
     _prefs!.setBool(_explicitLogoutKey, false);
@@ -519,21 +497,25 @@ class AuthService {
     return userModel;
   }
 
-  void _syncUserToFirestore(Map<String, dynamic> userData) {
-    if (userData['isGoogleAccount'] != true) return;
+  Future<void> _syncUserToFirestore(Map<String, dynamic> userData) async {
+    final ref = _usersRef.doc(userData['id'] as String);
     try {
-      final id = userData['id'] as String?;
-      if (id == null || id.isEmpty) return;
-      _usersRef.doc(id).set(userData, SetOptions(merge: true));
-    } catch (_) {}
+      await _firestore.runTransaction((tx) async {
+        if (!(await tx.get(ref)).exists) tx.set(ref, Map<String,dynamic>.of(userData)..remove('preferences'));
+      });
+    } on FirebaseException {
+      return;
+    }
   }
 
   void mergeCloudProfile(Map<String, dynamic> cloudData) {
     if (_currentUser == null) return;
+
     final cloudUpdated =
         DateTime.tryParse(cloudData['updatedAt'] as String? ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0);
     if (!cloudUpdated.isAfter(_currentUser!.updatedAt)) return;
+
     final merged = _currentUser!.copyWith(
       displayName:
           (cloudData['displayName'] as String?) ?? _currentUser!.displayName,
@@ -545,8 +527,10 @@ class AuthService {
           _currentUser!.statistics,
       updatedAt: cloudUpdated,
     );
+
     _currentUser = merged;
     _prefs!.setString('current_user', jsonEncode(merged.toJson()));
+
     final users = _getRegisteredUsers();
     final index = users.indexWhere((u) => u['id'] == merged.id);
     if (index >= 0) {
@@ -556,71 +540,23 @@ class AuthService {
     }
   }
 
-  Future<void> _claimUsernameMapping(
-    String username,
-    String email,
-    String uid,
-  ) async {
-    if (username.isEmpty || uid.isEmpty) return;
-    final ref = _usernamesRef.doc(username);
-    await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(ref);
-      if (snapshot.exists) {
-        final data = snapshot.data() as Map<String, dynamic>?;
-        if (data != null && data['uid'] != uid) {
-          throw Exception('Username already taken');
-        }
-      }
-      transaction.set(ref, {
+  Future<void> _syncUsernameMapping(String username, String email, String uid) async {
+    try {
+      await _usernamesRef.doc(username).set({
         'email': email,
         'uid': uid,
         'createdAt': DateTime.now().toIso8601String(),
       });
-    });
-  }
-
-  Future<void> _releaseUsernameMapping(String username, String uid) async {
-    try {
-      final ref = _usernamesRef.doc(username);
-      final doc = await ref.get().timeout(const Duration(seconds: 3));
-      if (!doc.exists) return;
-      final data = doc.data() as Map<String, dynamic>?;
-      if (data != null && data['uid'] == uid) {
-        await ref.delete();
-      }
     } catch (_) {}
-  }
-
-  Future<String> _uniqueUsername(String base) async {
-    var candidate = InputValidators.sanitizeUsername(base);
-    if (candidate.isEmpty) candidate = 'user';
-    for (var n = 0; n <= 50; n++) {
-      final proposed = n == 0 ? candidate : '$candidate$n';
-      try {
-        final doc = await _usernamesRef
-            .doc(proposed)
-            .get()
-            .timeout(const Duration(seconds: 3));
-        if (!doc.exists) {
-          final existsLocally = _getRegisteredUsers().any(
-            (u) => u['username'] == proposed,
-          );
-          if (!existsLocally) return proposed;
-        }
-      } catch (_) {
-        return proposed;
-      }
-    }
-    return '$candidate${DateTime.now().millisecondsSinceEpoch % 100000}';
   }
 
   Future<void> logout() async {
-    _explicitLogout = true;
-    await _prefs!.setBool(_explicitLogoutKey, true);
+    await _firebaseAuth.signOut();
     try {
       await _googleSignIn.signOut();
-      await _firebaseAuth.signOut();
     } catch (_) {}
+    _explicitLogout = true;
+    await _prefs!.setBool(_explicitLogoutKey, true);
     _currentUser = null;
     await _prefs!.remove('current_user');
   }
@@ -632,52 +568,60 @@ class AuthService {
     String? photoUrl,
   }) async {
     if (_currentUser == null) throw Exception('Not authenticated');
-    final previousUsername = _currentUser!.username;
-    String? normalizedUsername;
-    if (username != null && username.isNotEmpty) {
-      normalizedUsername = InputValidators.sanitizeUsername(username);
-      if (normalizedUsername.isEmpty) {
-        throw Exception('Username must contain letters or numbers');
-      }
-      try {
-        final existingDoc = await _usernamesRef
-            .doc(normalizedUsername)
-            .get()
-            .timeout(const Duration(seconds: 3));
-        if (existingDoc.exists) {
-          final data = existingDoc.data() as Map<String, dynamic>;
-          if (data['uid'] != _currentUser!.id) {
-            throw Exception('Username already taken');
-          }
-        }
-      } catch (e) {
-        if (e.toString().contains('Username already taken')) rethrow;
-      }
-    }
+
+    final previous = _currentUser!;
+    final normalized = username?.trim().toLowerCase();
     final updated = _currentUser!.copyWith(
       displayName: displayName,
-      username: normalizedUsername ?? username,
+      username: normalized,
       bio: bio,
       photoUrl: photoUrl,
       updatedAt: DateTime.now(),
     );
+
+    if (normalized != null && normalized != previous.username) {
+      if (!RegExp(r'^[a-z0-9._-]{1,64}$').hasMatch(normalized)) {
+        throw Exception('Invalid username');
+      }
+      final next = _usernamesRef.doc(normalized);
+      final old = previous.username == null || previous.username!.isEmpty
+          ? null
+          : _usernamesRef.doc(previous.username);
+      await _firestore.runTransaction((tx) async {
+        final profile = await tx.get(_usersRef.doc(previous.id));
+        final claim = await tx.get(next);
+        final prior = old == null ? null : await tx.get(old);
+        if (claim.exists && claim.get('uid') != previous.id) {
+          throw Exception('Username already taken');
+        }
+        tx.set(next, {
+          'uid': previous.id,
+          'email': previous.email,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+        });
+        tx.set(
+          _usersRef.doc(previous.id),
+          profile.exists
+              ? (updated.toJson()..remove('preferences')..remove('createdAt'))
+              : (updated.toJson()..remove('preferences')),
+          SetOptions(merge: true),
+        );
+        if (prior != null && prior.exists && prior.get('uid') == previous.id) {
+          tx.delete(old!);
+        }
+      });
+    } else {
+      final ref = _usersRef.doc(updated.id);
+      await _firestore.runTransaction((tx) async {
+        final exists = (await tx.get(ref)).exists;
+        final data = updated.toJson()..remove('preferences');
+        if (exists) data.remove('createdAt');
+        tx.set(ref, data, SetOptions(merge: true));
+      });
+    }
     _currentUser = updated;
     await _prefs!.setString('current_user', jsonEncode(updated.toJson()));
-    _syncUserToFirestore(updated.toJson());
-    if (normalizedUsername != null &&
-        normalizedUsername != previousUsername &&
-        updated.email.isNotEmpty) {
-      await _claimUsernameMapping(
-        normalizedUsername,
-        updated.email,
-        updated.id,
-      );
-      if (previousUsername != null &&
-          previousUsername.isNotEmpty &&
-          previousUsername != normalizedUsername) {
-        await _releaseUsernameMapping(previousUsername, updated.id);
-      }
-    }
+
     final users = _getRegisteredUsers();
     final index = users.indexWhere((u) => u['id'] == updated.id);
     if (index >= 0) {
@@ -685,11 +629,13 @@ class AuthService {
         ..addAll(updated.toJson());
       await _saveRegisteredUsers(users);
     }
+
     return updated;
   }
 
   Future<UserModel> updateStatistics(Map<String, dynamic> stats) async {
     if (_currentUser == null) throw Exception('Not authenticated');
+
     final currentStats = Map<String, dynamic>.from(_currentUser!.statistics);
     stats.forEach((key, value) {
       if (value is int && currentStats[key] is int) {
@@ -698,20 +644,22 @@ class AuthService {
         currentStats[key] = value;
       }
     });
+
     final updated = _currentUser!.copyWith(
       statistics: currentStats,
       updatedAt: DateTime.now(),
     );
+
     _currentUser = updated;
     await _prefs!.setString('current_user', jsonEncode(updated.toJson()));
+
     try {
-      if (updated.isGoogleAccount) {
-        _usersRef.doc(updated.id).set({
-          'statistics': currentStats,
-          'updatedAt': updated.updatedAt.toIso8601String(),
-        }, SetOptions(merge: true));
-      }
+      _usersRef.doc(updated.id).set({
+        'statistics': currentStats,
+        'updatedAt': updated.updatedAt.toIso8601String(),
+      }, SetOptions(merge: true));
     } catch (_) {}
+
     final users = _getRegisteredUsers();
     final index = users.indexWhere((u) => u['id'] == updated.id);
     if (index >= 0) {
@@ -719,6 +667,7 @@ class AuthService {
         ..addAll(updated.toJson());
       await _saveRegisteredUsers(users);
     }
+
     return updated;
   }
 
@@ -727,10 +676,12 @@ class AuthService {
     required String newPassword,
   }) async {
     if (_currentUser == null) throw Exception('Not authenticated');
+
     final fbUser = _firebaseAuth.currentUser;
     if (fbUser == null || fbUser.email == null) {
       throw Exception('Not authenticated with Firebase');
     }
+
     final credential = fb.EmailAuthProvider.credential(
       email: fbUser.email!,
       password: currentPassword,
@@ -741,22 +692,19 @@ class AuthService {
 
   Future<void> deleteAccount() async {
     if (_currentUser == null) throw Exception('Not authenticated');
-    final uid = _currentUser!.id;
-    final username = _currentUser!.username;
-    final users = _getRegisteredUsers();
-    users.removeWhere((u) => u['id'] == uid);
+
+    final user = _firebaseAuth.currentUser;
+    if (user == null || user.uid != _currentUser!.id) {
+      throw StateError('Sign in again to delete your account.');
+    }
+    await user.delete();
+    final users = _getRegisteredUsers()
+      ..removeWhere((u) => u['id'] == user.uid);
     await _saveRegisteredUsers(users);
-    await _usersRef.doc(uid).delete();
-    if (username != null && username.isNotEmpty) {
-      await _releaseUsernameMapping(username, uid);
-    }
-    final fbCurrentUser = _firebaseAuth.currentUser;
-    if (fbCurrentUser != null) {
-      await fbCurrentUser.delete();
-    }
+    await _prefs!.setBool(_explicitLogoutKey, true);
+    _explicitLogout = true;
     _currentUser = null;
     await _prefs!.remove('current_user');
-    await _prefs!.setBool(_explicitLogoutKey, true);
   }
 
   Future<void> resetPassword({required String email}) async {
@@ -785,27 +733,6 @@ class AuthService {
       default:
         return e.message ?? 'Authentication failed';
     }
-  }
-
-  String _googleSignInErrorText(Object error) {
-    final text = error.toString().toLowerCase();
-    if (text.contains('12501') ||
-        text.contains('sign_in_canceled') ||
-        text.contains('cancelled')) {
-      return 'Google sign in was cancelled';
-    }
-    if (text.contains('apexception: 10') ||
-        text.contains('developer_error') ||
-        text.contains('sign_in_failed')) {
-      return 'Google sign-in failed because this build has no OAuth client '
-          'registered. Add the app signing SHA-1 to the Android app in the '
-          'Firebase console, re-download google-services.json and rebuild.';
-    }
-    if (text.contains('network')) {
-      return 'Network issue while signing in. Check your connection and try '
-          'again.';
-    }
-    return 'Google sign in failed. Please try again.';
   }
 
   List<Map<String, dynamic>> _getRegisteredUsers() {

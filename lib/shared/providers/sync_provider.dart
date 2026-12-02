@@ -7,7 +7,9 @@ import '../../core/services/sync_service.dart';
 class SyncProvider extends ChangeNotifier {
   final SyncService _syncService = SyncService.getInstance();
   Timer? _pollTimer;
-  String _lastSnapshot = '';
+
+  (SyncStatus, bool, int, DateTime?, String?, bool)? _lastSnapshot;
+
   SyncStatus get status => _syncService.status;
   DateTime? get lastSyncTime => _syncService.lastSyncTime;
   String? get lastSyncError => _syncService.lastSyncError;
@@ -15,6 +17,7 @@ class SyncProvider extends ChangeNotifier {
   bool get isOnline => _syncService.isOnline;
   bool get isSyncing => _syncService.isSyncing;
   bool get cloudEnabled => _syncService.cloudEnabled;
+
   String get statusLabel {
     if (!cloudEnabled) return 'On this device';
     if (!isOnline) return 'Offline';
@@ -42,16 +45,18 @@ class SyncProvider extends ChangeNotifier {
   void startPolling() {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      final snapshot =
-          '${_syncService.status}|$_syncService.isOnline|${_syncService.pendingCount}|${_syncService.lastSyncTime?.millisecondsSinceEpoch ?? 0}|${_syncService.lastSyncError ?? ''}';
+      final snapshot = (
+        status,
+        isOnline,
+        pendingCount,
+        lastSyncTime,
+        lastSyncError,
+        cloudEnabled,
+      );
       if (snapshot == _lastSnapshot) return;
       _lastSnapshot = snapshot;
       notifyListeners();
     });
-  }
-
-  void stopPolling() {
-    _pollTimer?.cancel();
   }
 
   Future<void> syncNow() async {

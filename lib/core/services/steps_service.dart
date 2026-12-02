@@ -4,20 +4,24 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/models/step_model.dart';
-import '../platform/platform_capabilities.dart';
 
 class StepsService {
   static StepsService? _instance;
   static SharedPreferences? _prefs;
   static const _channel = MethodChannel('com.nudgr.nudgr/step_counter');
-  static void Function(int sensorValue)? _onStepUpdate;
-  static void Function(bool granted)? _onPermissionResult;
   StepDayModel? _todayCache;
   String _cacheDate = '';
+
   StepsService._();
+
   static StepsService getInstance() {
     _instance ??= StepsService._();
     return _instance!;
+  }
+
+  void invalidateToday() {
+    _todayCache = null;
+    _cacheDate = '';
   }
 
   Future<void> initialize() async {
@@ -25,7 +29,6 @@ class StepsService {
   }
 
   Future<bool> isSensorAvailable() async {
-    if (!PlatformCapabilities.hasStepSensor) return false;
     try {
       final result = await _channel.invokeMethod<bool>('isSensorAvailable');
       return result ?? false;
@@ -35,7 +38,6 @@ class StepsService {
   }
 
   Future<bool> requestActivityPermission() async {
-    if (!PlatformCapabilities.hasStepSensor) return false;
     try {
       final result = await _channel.invokeMethod<bool>(
         'requestActivityPermission',
@@ -47,7 +49,6 @@ class StepsService {
   }
 
   Future<bool> isActivityPermissionGranted() async {
-    if (!PlatformCapabilities.hasStepSensor) return false;
     try {
       final result = await _channel.invokeMethod<bool>(
         'isActivityPermissionGranted',
@@ -58,87 +59,62 @@ class StepsService {
     }
   }
 
-  void startListening(void Function(int sensorValue) onStepUpdate) {
-    if (!PlatformCapabilities.hasStepSensor) return;
-    _onStepUpdate = onStepUpdate;
-    _installHandler();
-    _channel.invokeMethod('startListening').catchError((_) {});
+  void listen(void Function(int, int) update, void Function() unavailable) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onDailySteps') {
+        final values = (call.arguments as List).cast<int>();
+        update(values[0], values[1]);
+      } else if (call.method == 'trackingUnavailable') {
+        unavailable();
+      }
+    });
   }
 
-  void stopListening() {
-    if (!PlatformCapabilities.hasStepSensor) return;
-    _channel.invokeMethod('stopListening').catchError((_) {});
+  void stopListening() => _channel.setMethodCallHandler(null);
+
+  Future<void> refresh() async {
+    await _prefs?.reload();
+    invalidateToday();
   }
 
-  Future<void> startForegroundTracking({
-    required int baseline,
-    required int goal,
-    int steps = 0,
-  }) async {
-    if (!PlatformCapabilities.hasStepSensor) return;
-    try {
-      await _channel.invokeMethod('startForegroundTracking', {
-        'baseline': baseline,
+  Future<bool> notificationVisible() async =>
+      await _channel.invokeMethod<bool>('notificationVisible') ?? false;
+
+  Future<void> openNotificationSettings() =>
+      _channel.invokeMethod<void>('openNotificationSettings');
+
+  Future<void> startForegroundTracking({required int goal}) =>
+      _channel.invokeMethod<void>('startForegroundTracking', {
+        'steps': getTodayRecord()?.stepCount ?? 0,
+        'date': _todayKey(),
         'goal': goal,
-        'steps': steps,
       });
-    } catch (_) {}
-  }
 
   Future<void> stopForegroundTracking() async {
-    if (!PlatformCapabilities.hasStepSensor) return;
     try {
       await _channel.invokeMethod('stopForegroundTracking');
+      await refresh();
     } catch (_) {}
   }
 
   int? getForegroundSteps() {
-    if (!PlatformCapabilities.hasStepSensor) return null;
     if (_prefs == null) return null;
-    if (_prefs!.getBool('step_fg_stopped') ?? false) return null;
     final date = _prefs!.getString('step_fg_date');
     if (date != _todayKey()) return null;
     return _prefs!.getInt('step_fg_steps') ?? 0;
   }
 
-  int getForegroundBaseline() {
-    if (!PlatformCapabilities.hasStepSensor) return 0;
-    if (_prefs == null) return 0;
-    if (_prefs!.getString('step_fg_date') != _todayKey()) return 0;
-    return _prefs!.getInt('step_fg_baseline') ?? 0;
-  }
+  int getForegroundCounter() => _prefs?.getInt('step_fg_last_counter') ?? -1;
 
   bool get foregroundTrackingStopped =>
-      _prefs?.getBool('step_fg_stopped') ?? false;
+      _prefs?.get('step_fg_stopped') == true ||
+      _prefs?.get('step_fg_stopped') == 1;
+
   Future<void> setForegroundTrackingStopped(bool stopped) async {
     await _prefs?.setBool('step_fg_stopped', stopped);
   }
 
-  void setPermissionResultHandler(void Function(bool granted)? handler) {
-    _onPermissionResult = handler;
-    if (!PlatformCapabilities.hasStepSensor) return;
-    _installHandler();
-  }
-
-  static void _installHandler() {
-    _channel.setMethodCallHandler((call) async {
-      try {
-        switch (call.method) {
-          case 'onStepUpdate':
-            final value = call.arguments as int;
-            _onStepUpdate?.call(value);
-            break;
-          case 'onPermissionResult':
-            final granted = call.arguments as bool? ?? false;
-            _onPermissionResult?.call(granted);
-            break;
-        }
-      } catch (_) {}
-    });
-  }
-
   Future<void> sendNotification(String title, String body) async {
-    if (!PlatformCapabilities.hasStepSensor) return;
     try {
       await _channel.invokeMethod('sendNotification', {
         'title': title,
@@ -166,10 +142,6 @@ class StepsService {
   }
 
   Future<void> _saveStepHistory(List<StepDayModel> history) async {
-    history.sort((a, b) => a.date.compareTo(b.date));
-    if (history.length > 90) {
-      history.removeRange(0, history.length - 90);
-    }
     final jsonList = history.map((e) => e.toJson()).toList();
     await _prefs!.setString('step_history', jsonEncode(jsonList));
   }
@@ -200,6 +172,7 @@ class StepsService {
       lastSensorValue: lastSensorValue,
       lastUpdated: DateTime.now(),
     );
+
     final history = getStepHistory();
     final index = history.indexWhere((r) => r.date == todayKey);
     if (index >= 0) {
@@ -207,14 +180,15 @@ class StepsService {
     } else {
       history.add(record);
     }
-    await _saveStepHistory(history);
     _todayCache = record;
     _cacheDate = todayKey;
+    await _saveStepHistory(history);
   }
 
   Future<void> mergeCloudStepDay(String date, int stepCount) async {
     final history = getStepHistory();
     final index = history.indexWhere((r) => r.date == date);
+
     if (index >= 0) {
       final local = history[index];
       if (local.stepCount >= stepCount) return;
@@ -234,6 +208,7 @@ class StepsService {
         ),
       );
     }
+
     await _saveStepHistory(history);
     if (date == _todayKey()) {
       _todayCache = null;

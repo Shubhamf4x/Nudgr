@@ -11,6 +11,7 @@ class NotesState {
   final String? selectedCategoryId;
   final String searchQuery;
   final bool isLoading;
+
   const NotesState({
     this.notes = const [],
     this.categories = const [],
@@ -18,22 +19,21 @@ class NotesState {
     this.searchQuery = '',
     this.isLoading = true,
   });
+
   NotesState copyWith({
     List<NoteModel>? notes,
     List<CategoryModel>? categories,
     String? selectedCategoryId,
     String? searchQuery,
     bool? isLoading,
-    bool clearCategory = false,
   }) => NotesState(
     notes: notes ?? this.notes,
     categories: categories ?? this.categories,
-    selectedCategoryId: clearCategory
-        ? null
-        : (selectedCategoryId ?? this.selectedCategoryId),
+    selectedCategoryId: selectedCategoryId,
     searchQuery: searchQuery ?? this.searchQuery,
     isLoading: isLoading ?? this.isLoading,
   );
+
   List<NoteModel> get filteredNotes {
     var filtered = List<NoteModel>.from(notes);
     if (selectedCategoryId != null) {
@@ -62,19 +62,27 @@ class NotesProvider extends ChangeNotifier {
   final DatabaseService _db = DatabaseService.getInstance();
   final SyncService _sync = SyncService.getInstance();
   NotesState _state = const NotesState();
+
   NotesState get state => _state;
+
+  bool _loadedOnce = false;
+
   Future<void> initialize() async {
+    if (_loadedOnce) return;
     await loadData();
   }
 
   Future<void> loadData() async {
+    _loadedOnce = true;
     _state = _state.copyWith(isLoading: true);
     notifyListeners();
+
     final notes = _db.getNotes();
     final categories = _db
         .getCategories()
         .where((c) => c.type == 'note')
         .toList();
+
     _state = _state.copyWith(
       notes: notes,
       categories: categories,
@@ -83,22 +91,19 @@ class NotesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addNote(NoteModel note) async {
-    await _db.saveNote(note);
-    await loadData();
-    _sync.saveNoteToFirestore(note);
-  }
+  Future<void> addNote(NoteModel note) => updateNote(note);
 
   Future<void> updateNote(NoteModel note) async {
-    await _db.saveNote(note);
+    await Future.wait([_db.saveNote(note), _sync.saveNoteToFirestore(note)]);
     await loadData();
-    _sync.saveNoteToFirestore(note);
   }
 
   Future<void> deleteNote(String noteId) async {
-    await _db.deleteNote(noteId);
+    await Future.wait([
+      _db.deleteNote(noteId),
+      _sync.deleteNoteFromFirestore(noteId),
+    ]);
     await loadData();
-    _sync.deleteNoteFromFirestore(noteId);
   }
 
   Future<void> togglePin(NoteModel note) async {
@@ -107,15 +112,15 @@ class NotesProvider extends ChangeNotifier {
       updatedAt: DateTime.now(),
       isSynced: false,
     );
-    await _db.saveNote(updated);
-    await loadData();
-    _sync.saveNoteToFirestore(updated);
+    await updateNote(updated);
   }
 
   Future<void> addCategory(CategoryModel category) async {
-    await _db.saveCategory(category);
+    await Future.wait([
+      _db.saveCategory(category),
+      _sync.saveCategoryToFirestore(category),
+    ]);
     await loadData();
-    _sync.saveCategoryToFirestore(category);
   }
 
   void updateSearch(String query) {
@@ -124,10 +129,7 @@ class NotesProvider extends ChangeNotifier {
   }
 
   void selectCategory(String? categoryId) {
-    _state = _state.copyWith(
-      selectedCategoryId: categoryId,
-      clearCategory: categoryId == null,
-    );
+    _state = _state.copyWith(selectedCategoryId: categoryId);
     notifyListeners();
   }
 }

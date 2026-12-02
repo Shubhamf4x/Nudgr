@@ -1,10 +1,6 @@
 import '../../core/theme/app_text_styles.dart';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-import '../../core/constants/color_constants.dart';
-import '../../core/utils/responsive.dart';
 import '../../shared/providers/theme_provider.dart';
 import '../auth/auth_provider.dart';
 import 'appearance_screen.dart';
@@ -12,6 +8,7 @@ import 'legal_screens.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -20,7 +17,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
-    final themeName = _getThemeName(themeProvider.themeType);
+    final themeName = themeProvider.themeType.label;
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -33,66 +31,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       body: SingleChildScrollView(
-        child: ResponsiveContent(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildSection('Account', [
-                _buildListTile(
-                  icon: Icons.person_outline_rounded,
-                  title: 'Edit Profile',
-                  onTap: () => _showEditProfileSheet(),
-                ),
-                _buildListTile(
-                  icon: Icons.lock_outline_rounded,
-                  title: 'Change Password',
-                  onTap: () => _showChangePasswordDialog(),
-                ),
-              ]),
-              _buildSection('Appearance', [
-                _buildListTile(
-                  icon: Icons.dark_mode_outlined,
-                  title: 'Theme',
-                  subtitle: themeName,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AppearanceScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ]),
-              _buildSection('Privacy', [
-                _buildListTile(
-                  icon: Icons.security_rounded,
-                  title: 'Privacy Policy',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PrivacyPolicyScreen(),
-                      ),
-                    );
-                  },
-                ),
-                _buildListTile(
-                  icon: Icons.description_outlined,
-                  title: 'Terms of Service',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const TermsOfServiceScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ]),
-              const SizedBox(height: 40),
-            ],
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildSection('Account', [
+              _buildListTile(
+                icon: Icons.person_outline_rounded,
+                title: 'Edit Profile',
+                onTap: () => _showEditProfileSheet(),
+              ),
+              _buildListTile(
+                icon: Icons.lock_outline_rounded,
+                title: 'Change Password',
+                onTap: () => _showChangePasswordDialog(),
+              ),
+            ]),
+            _buildSection('Appearance', [
+              _buildListTile(
+                icon: Icons.dark_mode_outlined,
+                title: 'Theme',
+                subtitle: themeName,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AppearanceScreen()),
+                  );
+                },
+              ),
+            ]),
+            _buildSection('Privacy', [
+              _buildListTile(
+                icon: Icons.security_rounded,
+                title: 'Privacy Policy',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                  );
+                },
+              ),
+              _buildListTile(
+                icon: Icons.description_outlined,
+                title: 'Terms of Service',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TermsOfServiceScreen()),
+                  );
+                },
+              ),
+            ]),
+            const SizedBox(height: 40),
+          ],
         ),
       ),
     );
@@ -109,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: AppTextStyles.googleSans(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: ColorConstants.primary,
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
         ),
@@ -133,10 +123,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required VoidCallback onTap,
   }) {
     return ListTile(
-      leading: Icon(icon, color: color ?? ColorConstants.primary, size: 22),
+      leading: Icon(icon, color: color ?? Theme.of(context).colorScheme.primary, size: 22),
       title: Text(
         title,
-        style: AppTextStyles.googleSans(fontSize: 15, color: color),
+        style: AppTextStyles.googleSans(
+          fontSize: 15,
+          color: color,
+        ),
       ),
       subtitle: subtitle != null
           ? Text(
@@ -155,9 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showEditProfileSheet() {
     final auth = context.read<AuthProvider>();
-    final nameController = TextEditingController(
-      text: auth.user?.displayName ?? '',
-    );
+    final nameController = TextEditingController(text: auth.user?.displayName ?? '');
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -168,9 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          left: 20,
-          right: 20,
-          top: 20,
+          left: 20, right: 20, top: 20,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -178,8 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Center(
               child: Container(
-                width: 40,
-                height: 4,
+                width: 40, height: 4,
                 margin: const EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
                   color: Colors.grey.shade600,
@@ -187,13 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
-            Text(
-              'Edit Profile',
-              style: AppTextStyles.googleSans(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text('Edit Profile', style: AppTextStyles.googleSans(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             TextField(
               controller: nameController,
@@ -201,12 +183,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               decoration: InputDecoration(
                 labelText: 'Display Name',
                 labelStyle: AppTextStyles.googleSans(color: Colors.grey),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: ColorConstants.primary),
+                  borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
                 ),
               ),
             ),
@@ -216,43 +196,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: ElevatedButton(
                 onPressed: () async {
                   final newName = nameController.text.trim();
-                  if (newName.isEmpty) return;
-                  final success = await auth.updateProfile(
-                    displayName: newName,
-                  );
-                  if (!ctx.mounted) return;
-                  if (success) {
-                    Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Profile updated')),
-                      );
-                    }
-                  } else {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          auth.error ?? 'Could not update your profile',
-                        ),
-                        backgroundColor: ColorConstants.error,
-                      ),
-                    );
+                  if (newName.isNotEmpty) {
+                    await auth.updateProfile(displayName: newName);
+                    if (ctx.mounted) Navigator.pop(ctx);
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: ColorConstants.primary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: Text(
-                  'Save',
-                  style: AppTextStyles.googleSans(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                child: Text('Save', style: AppTextStyles.googleSans(color: Colors.white, fontWeight: FontWeight.w600)),
               ),
             ),
             const SizedBox(height: 16),
@@ -272,13 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: Theme.of(context).cardTheme.color,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Change Password',
-          style: AppTextStyles.googleSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        title: Text('Change Password', style: AppTextStyles.googleSans(fontSize: 18, fontWeight: FontWeight.w600)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -290,12 +238,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: InputDecoration(
                   labelText: 'Current Password',
                   labelStyle: AppTextStyles.googleSans(color: Colors.grey),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: ColorConstants.primary),
+                    borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
                   ),
                 ),
               ),
@@ -307,12 +253,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: InputDecoration(
                   labelText: 'New Password',
                   labelStyle: AppTextStyles.googleSans(color: Colors.grey),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: ColorConstants.primary),
+                    borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
                   ),
                 ),
               ),
@@ -324,12 +268,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: InputDecoration(
                   labelText: 'Confirm New Password',
                   labelStyle: AppTextStyles.googleSans(color: Colors.grey),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: ColorConstants.primary),
+                    borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
                   ),
                 ),
               ),
@@ -339,10 +281,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'Cancel',
-              style: AppTextStyles.googleSans(color: Colors.grey),
-            ),
+            child: Text('Cancel', style: AppTextStyles.googleSans(color: Colors.grey)),
           ),
           TextButton(
             onPressed: () async {
@@ -367,43 +306,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      success
-                          ? 'Password changed successfully'
-                          : (auth.error ?? 'Failed to change password'),
-                    ),
-                    backgroundColor: success ? null : ColorConstants.error,
-                  ),
+                  SnackBar(content: Text(success ? 'Password changed successfully' : 'Failed to change password')),
                 );
               }
             },
-            child: Text(
-              'Change',
-              style: AppTextStyles.googleSans(color: ColorConstants.primary),
-            ),
+            child: Text('Change', style: AppTextStyles.googleSans(color: Theme.of(context).colorScheme.primary)),
           ),
         ],
       ),
     );
   }
 
-  String _getThemeName(AppThemeType type) {
-    switch (type) {
-      case AppThemeType.light:
-        return 'Light';
-      case AppThemeType.dark:
-        return 'Dark';
-      case AppThemeType.midnight:
-        return 'Midnight';
-      case AppThemeType.neonPurple:
-        return 'Neon Purple';
-      case AppThemeType.electricBlue:
-        return 'Electric Blue';
-      case AppThemeType.emerald:
-        return 'Emerald';
-      case AppThemeType.ocean:
-        return 'Ocean';
-    }
-  }
 }

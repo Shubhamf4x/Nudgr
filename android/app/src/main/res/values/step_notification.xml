@@ -1,0 +1,4 @@
+<resources>
+    <plurals name="daily_step_count"><item quantity="one">%1$d step</item><item quantity="other">%1$d steps</item></plurals>
+    <string name="daily_step_target">Target steps %1$d</string>
+</resources>
