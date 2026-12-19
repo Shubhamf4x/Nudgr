@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import 'shared/providers/theme_provider.dart';
 import 'core/theme/app_text_styles.dart';
+import 'core/theme/glass.dart';
 import 'core/theme/app_theme.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,10 +32,10 @@ import 'shared/widgets/launch_splash.dart';
 
 void main() {
   FlutterError.onError = (details) {
-    FlutterError.presentError(details);
+    if (kDebugMode) FlutterError.presentError(details);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    debugPrint('Uncaught platform error: $error\n$stack');
+    if (kDebugMode) debugPrint('Uncaught platform error: $error\n$stack');
     return true;
   };
 
@@ -86,7 +87,7 @@ class _NudgrAppState extends State<NudgrApp> {
       provider = AuthProvider();
       await provider.initialize();
     } catch (e) {
-      debugPrint('Startup bootstrap failed: $e');
+      if (kDebugMode) debugPrint('Startup bootstrap failed: $e');
       provider = null;
     }
 
@@ -157,12 +158,9 @@ class _NudgrAppState extends State<NudgrApp> {
         child: Consumer<ThemeProvider>(
           builder: (context, themeProvider, _) {
             return MaterialApp(
-              builder: (context, child) => DecoratedBox(
-                decoration: themeProvider.themeType == AppThemeType.glass
-                    ? AppTheme.glassBackground
-                    : const BoxDecoration(),
-                child: AppTextStyles.scaleText(context, child),
-              ),
+              themeAnimationDuration: Duration.zero,
+              builder: (context, child) =>
+                  ThemeBackdrop(child: AppTextStyles.scaleText(context, child)),
               title: 'Nudgr',
               debugShowCheckedModeBanner: false,
               theme: themeProvider.theme,

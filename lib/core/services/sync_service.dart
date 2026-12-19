@@ -98,7 +98,6 @@ class SyncService {
   int get pendingCount => _pendingCount;
   bool get isOnline => _isOnline;
   bool get isSyncing => _isSyncing;
-  String? get currentUserId => _currentUserId;
   bool get cloudEnabled => _cloudEnabled;
 
   bool get _canSync => _cloudEnabled && _currentUserId != null && _isOnline;

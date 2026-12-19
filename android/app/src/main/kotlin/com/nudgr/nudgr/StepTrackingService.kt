@@ -14,7 +14,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
-import android.graphics.Bitmap
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -44,15 +45,19 @@ class StepTrackingService : Service(), SensorEventListener {
     }
 
     private fun publish(notify: Boolean = true) {
-        prefs().edit().putLong(PREF_STEPS, steps.toLong()).putLong(PREF_LAST, lastCounter.toLong())
-            .putLong(PREF_BOOT, boot.toLong()).putString(PREF_DATE, todayKey)
-            .putString("flutter.step_day_$todayKey", "$steps,$active,$lastMinute," + hours.joinToString(",")).apply()
+        prefs().edit {
+            putLong(PREF_STEPS, steps.toLong())
+            putLong(PREF_LAST, lastCounter.toLong())
+            putLong(PREF_BOOT, boot.toLong())
+            putString(PREF_DATE, todayKey)
+            putString("flutter.step_day_$todayKey", "$steps,$active,$lastMinute," + hours.joinToString(","))
+        }
         if (todayKey == dayFormat.format(Date()) && notify) notifySteps(steps, goal)
         MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter, todayKey, active, hours.copyOf()))
     }
 
     private val shoe by lazy {
-        val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(128, 128)
         val drawable = getDrawable(R.drawable.ic_step_badge)!!
         drawable.setBounds(0, 0, bitmap.width, bitmap.height)
         drawable.draw(Canvas(bitmap))
@@ -101,7 +106,7 @@ class StepTrackingService : Service(), SensorEventListener {
             steps = maxOf(steps, localSteps)
         }
         goal = intent?.getIntExtra(EXTRA_GOAL, 10000) ?: (saved[PREF_GOAL] as? Number)?.toInt() ?: 10000
-        prefs().edit().putLong(PREF_GOAL, goal.toLong()).apply()
+        prefs().edit { putLong(PREF_GOAL, goal.toLong()) }
         val notification = buildNotification(steps, goal)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)

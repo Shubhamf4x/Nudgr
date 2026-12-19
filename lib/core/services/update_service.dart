@@ -3,6 +3,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -15,13 +16,6 @@ class UpdateService {
 
   static Future<UpdateCheckResult> checkForUpdate() async {
     final repo = AppConstants.githubRepo;
-    if (repo.isEmpty || repo.contains('YOUR_')) {
-      return const UpdateCheckError(
-        'Updates are not configured yet. Set your GitHub repo in '
-        'lib/core/constants/app_constants.dart.',
-      );
-    }
-
     final PackageInfo packageInfo;
     try {
       packageInfo = await PackageInfo.fromPlatform();
@@ -80,7 +74,15 @@ class UpdateService {
         'GitHub could not complete the check (${response.statusCode}).',
       );
     }
-    final body = await response.transform(utf8.decoder).join();
+    const limit = 512 * 1024;
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in response) {
+      if (bytes.length + chunk.length > limit) {
+        return const UpdateCheckError('Release information is too large.');
+      }
+      bytes.add(chunk);
+    }
+    final body = utf8.decode(bytes.takeBytes());
     return evaluateRelease(
       jsonDecode(body) as Map<String, dynamic>,
       installed.version,
@@ -127,11 +129,10 @@ class UpdateService {
       if (name is! String ||
           !name.toLowerCase().endsWith('.apk') ||
           url == null ||
-          url.scheme != 'https' ||
-          url.host != 'github.com' ||
-          !url.path.toLowerCase().startsWith(
-            '/${repo.toLowerCase()}/releases/download/',
-          )) {
+          name.contains('/') ||
+          name.contains('\\') ||
+          url !=
+              Uri.https('github.com', '/$repo/releases/download/$tag/$name')) {
         continue;
       }
       if (name.toLowerCase().contains('universal')) {

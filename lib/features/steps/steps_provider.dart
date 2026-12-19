@@ -169,14 +169,6 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> updateDailyGoal(int goal) async {
-    await _stepsService.setDailyGoal(goal);
-    if (_disposed) return;
-    _state = _state.copyWith(dailyGoal: goal);
-    notifyListeners();
-    if (_acceptSteps) await _startTracking();
-  }
-
   void _onStepUpdate(
     int todaySteps,
     int sensorValue,
@@ -249,12 +241,6 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
       _lastSyncedSteps = todaySteps;
       _sync.saveStepDayToFirestore(todayKey, todaySteps);
     } catch (_) {}
-  }
-
-  Future<void> toggleNotifications(bool enabled) async {
-    await _stepsService.setNotificationsEnabled(enabled);
-    _state = _state.copyWith();
-    notifyListeners();
   }
 
   bool get notificationsEnabled => _stepsService.areNotificationsEnabled();

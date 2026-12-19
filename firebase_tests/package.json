@@ -4,12 +4,14 @@
   "private": true,
   "description": "Firestore security rules tests for Nudgr (Firebase Emulator Suite)",
   "scripts": {
-    "test": "mocha firestore.rules.test.js --timeout 20000"
+    "test": "node --test --test-timeout=20000 firestore.rules.test.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
     "firebase": "^13.4.0",
-    "firebase-tools": "^15.37.0",
-    "mocha": "^11.8.0"
+    "firebase-tools": "^16.0.1"
+  },
+  "overrides": {
+    "glob@^10.0.0": "^14.0.9"
   }
 }

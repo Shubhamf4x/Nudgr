@@ -22,7 +22,11 @@ class StepDayModel extends Equatable {
   factory StepDayModel.fromJson(Map<String, dynamic> json) => StepDayModel(
     date: json['date'] as String,
     activeMinutes: json['activeMinutes'] as int?,
-    hourly: (json['hourly'] as List?)?.cast<int>() ?? const [],
+    hourly:
+        (json['hourly'] as List?)
+            ?.map((value) => value is int ? value : 0)
+            .toList() ??
+        const [],
     stepCount: json['stepCount'] as int? ?? 0,
     sensorBaseline: json['sensorBaseline'] as int? ?? 0,
     lastSensorValue: json['lastSensorValue'] as int? ?? 0,

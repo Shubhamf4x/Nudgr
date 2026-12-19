@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import 'dart:async';
 
 import 'package:provider/provider.dart';
@@ -49,7 +51,7 @@ class _MainShellState extends State<MainShell> {
         NotificationService.getInstance()
             .restoreAlerts(DatabaseService.getInstance().getTasks())
             .catchError((Object e) {
-              debugPrint('Reminder restore failed: $e');
+              if (kDebugMode) debugPrint('Reminder restore failed: $e');
             }),
       );
       final home = context.read<HomeProvider>();

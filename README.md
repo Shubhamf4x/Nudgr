@@ -17,7 +17,7 @@ Google sign-in syncs tasks, notes, focus history, steps, and your profile across
 
 ## Development
 
-Built with Flutter and Firebase. To run a development copy, configure your Firebase Android app, then run:
+Built with Flutter and Firebase. To run a development copy, place your Firebase client configuration in `android/app/google-services.json` and run the following commands.
 
 ```sh
 flutter pub get

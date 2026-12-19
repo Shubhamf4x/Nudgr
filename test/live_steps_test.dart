@@ -14,6 +14,16 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  test('one damaged step record does not hide valid days', () async {
+    SharedPreferences.setMockInitialValues({
+      'step_history': '[{"date":"broken"},{"date":"2026-01-01","lastUpdated":"2026-01-01","stepCount":71,"hourly":[71,null]}]',
+    });
+    final service = StepsService.getInstance();
+    await service.initialize();
+    expect(service.getStepHistory().single.stepCount, 71);
+    expect(service.getStepHistory().single.hourly, [71, 0]);
+  });
+
   test(
     'tracking waits for Android and uses the same daily count as the shade',
     () async {
@@ -55,6 +65,12 @@ void main() {
       expect(provider.state.isTracking, isTrue);
       expect(provider.state.todaySteps, 432);
       expect(StepsService.getInstance().getTodayRecord()?.stepCount, 432);
+      final before = StepsService.getInstance().getTodayRecord();
+      await reading(432, 80432);
+      expect(
+        identical(before, StepsService.getInstance().getTodayRecord()),
+        isTrue,
+      );
       await provider.initialize();
       expect(starts.last.arguments['steps'], 432);
       await reading(433, 80901);

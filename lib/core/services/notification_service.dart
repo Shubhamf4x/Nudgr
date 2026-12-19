@@ -79,8 +79,6 @@ class NotificationService {
     return _instance!;
   }
 
-  FlutterLocalNotificationsPlugin get localNotifications => _localNotifications;
-
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
     _loadNotifications();
@@ -136,8 +134,6 @@ class NotificationService {
   }
 
   List<NotificationItem> get notifications => List.unmodifiable(_notifications);
-  int get unreadCount => _notifications.where((n) => !n.isRead).length;
-
   Future<void> _alertWork = Future.value();
   int _alertRevision = 0;
 
@@ -226,21 +222,6 @@ class NotificationService {
       data: data,
     );
     _notifications.insert(0, notification);
-    await _saveNotifications();
-  }
-
-  Future<void> markAsRead(String notificationId) async {
-    final index = _notifications.indexWhere((n) => n.id == notificationId);
-    if (index >= 0) {
-      _notifications[index] = _notifications[index].copyWith(isRead: true);
-      await _saveNotifications();
-    }
-  }
-
-  Future<void> markAllAsRead() async {
-    _notifications = _notifications
-        .map((n) => n.copyWith(isRead: true))
-        .toList();
     await _saveNotifications();
   }
 
@@ -378,22 +359,6 @@ class NotificationService {
       body: taskTitle,
       type: 'task_reminder',
       data: {'taskId': taskId, 'reminderTime': reminderTime.toIso8601String()},
-    );
-  }
-
-  Future<void> scheduleFocusComplete(
-    int durationMinutes,
-    int sessionNumber,
-  ) async {
-    await addNotification(
-      title: 'Focus Session Complete!',
-      body:
-          'Great job! You focused for $durationMinutes minutes. Session #$sessionNumber done.',
-      type: 'focus_complete',
-      data: {
-        'durationMinutes': durationMinutes,
-        'sessionNumber': sessionNumber,
-      },
     );
   }
 

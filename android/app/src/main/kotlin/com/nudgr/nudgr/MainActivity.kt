@@ -1,5 +1,7 @@
 package com.nudgr.nudgr
 
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -71,7 +73,7 @@ class MainActivity : FlutterActivity() {
                 "openNotificationSettings" -> {
                     val settings = if (Build.VERSION.SDK_INT >= 26 && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() && getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(StepTrackingService.CHANNEL_ID) != null) {
                         Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, StepTrackingService.CHANNEL_ID)
-                    } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+                    } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
                     startActivity(settings)
                     result.success(null)
                 }
@@ -86,7 +88,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "stopForegroundTracking" -> {
-                    getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE).edit().remove(StepTrackingService.PREF_LAST).apply()
+                    getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE).edit { remove(StepTrackingService.PREF_LAST) }
                     stopService(Intent(this, StepTrackingService::class.java))
                     result.success(null)
                 }
@@ -106,7 +108,7 @@ class MainActivity : FlutterActivity() {
         if (requestCode == 1001) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             if (grantResults.isNotEmpty()) {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("activityDenied", !granted).apply()
+                getPreferences(MODE_PRIVATE).edit { putBoolean("activityDenied", !granted) }
             }
             permissionResult?.success(granted)
             permissionResult = null
