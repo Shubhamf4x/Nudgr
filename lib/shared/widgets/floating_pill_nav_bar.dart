@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +8,7 @@ import '../../core/utils/smooth_transitions.dart';
 import '../../features/focus/focus_screen.dart';
 import '../../features/notes/notes_screen.dart';
 import '../../features/calendar/calendar_screen.dart';
-import '../../features/steps/steps_screen.dart';
+import '../../features/nutrition/nutrition_screen.dart';
 import '../../features/world_clock/world_clock_screen.dart';
 
 class FloatingPillNavBar extends StatefulWidget {
@@ -105,8 +106,8 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
       case 'calendar':
         targetScreen = const CalendarScreen();
         break;
-      case 'steps':
-        targetScreen = const StepsScreen();
+      case 'nutrition':
+        targetScreen = const NutritionScreen();
         break;
       case 'clock':
         targetScreen = const WorldClockScreen();
@@ -175,7 +176,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
       },
       child: Semantics(
         selected: isSelected,
-        label: const ['Home', 'Tasks', '', 'NutriTracker', 'Profile'][index],
+        label: const ['Home', 'Tasks', '', 'Steps', 'Profile'][index],
         button: true,
         child: Center(
           child: AnimatedContainer(
@@ -201,10 +202,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
   }
 
   Widget _buildCenterFab(bool isDark, double bp) {
-    final cx = MediaQuery.of(context).size.width / 2;
-
     return Positioned(
-      left: cx - 24,
       bottom: bp + 26,
       child: GestureDetector(
         onTap: _toggleFab,
@@ -250,7 +248,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
       case 1:
         return Icons.check_circle_outline_rounded;
       case 3:
-        return Icons.restaurant_outlined;
+        return Icons.directions_walk_rounded;
       case 4:
         return Icons.person_outline_rounded;
       default:
@@ -281,13 +279,13 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
     final sh = MediaQuery.of(context).size.height;
     final bp = MediaQuery.of(context).padding.bottom;
     final centerX = sw / 2;
-    final fabY = sh - bp - 64 + 26;
+    final fabY = sh - bp - 50;
 
     final actions = [
       _FabData(icon: Icons.timer_rounded, screen: 'focus'),
       _FabData(icon: Icons.note_alt_rounded, screen: 'notes'),
       _FabData(icon: Icons.calendar_month_rounded, screen: 'calendar'),
-      _FabData(icon: Icons.directions_walk_rounded, screen: 'steps'),
+      _FabData(icon: Icons.restaurant_rounded, screen: 'nutrition'),
       _FabData(icon: Icons.access_time_rounded, screen: 'clock'),
     ];
 
@@ -301,7 +299,14 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
             Positioned.fill(
               child: GestureDetector(
                 onTap: widget.onClose,
-                child: Container(color: Colors.black45),
+                child:
+                    Theme.of(context).scaffoldBackgroundColor ==
+                        Colors.transparent
+                    ? BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(color: const Color(0x40445978)),
+                      )
+                    : Container(color: Colors.black45),
               ),
             ),
             ...List.generate(actions.length, (index) {
@@ -312,10 +317,9 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                   startAngle +
                   (endAngle - startAngle) * (index / (actions.length - 1));
               final radius = 110.0;
-              final itemAnim = (widget.animation.value - index * 0.07).clamp(
-                0.0,
-                1.0,
-              );
+              final itemAnim =
+                  ((widget.animation.value - index * 0.07) / (1 - index * 0.07))
+                      .clamp(0.0, 1.0);
               final slide = Curves.easeOutBack.transform(itemAnim);
 
               final x = centerX + cos(angle) * radius * slide - 26;
@@ -348,6 +352,13 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                         child: Center(
                           child: Icon(
                             action.icon,
+                            semanticLabel: const {
+                              'clock': 'World Time',
+                              'nutrition': 'NutriTracker',
+                              'focus': 'Focus',
+                              'notes': 'Notes',
+                              'calendar': 'Calendar',
+                            }[action.screen],
                             size: 24,
                             color: Theme.of(context).colorScheme.onPrimary,
                           ),

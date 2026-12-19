@@ -53,7 +53,17 @@ class StepsState {
   );
 }
 
-class StepsProvider extends ChangeNotifier {
+class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
+  StepsProvider() {
+    WidgetsBinding.instance.addObserver(this);
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_disposed) {
+      unawaited(initialize());
+    }
+  }
+
   final StepsService _stepsService = StepsService.getInstance();
   final SyncService _sync = SyncService.getInstance();
   StepsState _state = const StepsState();
@@ -72,6 +82,7 @@ class StepsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _flush?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
     _stepsService.stopListening();
     super.dispose();
@@ -87,6 +98,9 @@ class StepsProvider extends ChangeNotifier {
     final visible = !sensor || await _stepsService.notificationVisible();
     if (_disposed) return;
     notificationVisible = visible;
+    final enabled =
+        sensor && permission && !_stepsService.foregroundTrackingStopped;
+    if (!enabled) _acceptSteps = false;
     final goal = _stepsService.getDailyGoal();
     final native = _stepsService.getForegroundSteps() ?? 0;
     final local = _stepsService.getTodayRecord()?.stepCount ?? 0;
@@ -102,6 +116,7 @@ class StepsProvider extends ChangeNotifier {
       );
     }
     _state = _state.copyWith(
+      isTracking: enabled && _state.isTracking,
       hasSensor: sensor,
       hasPermission: permission,
       dailyGoal: goal,
@@ -112,10 +127,8 @@ class StepsProvider extends ChangeNotifier {
       goalNotificationShown: _stepsService.hasGoalNotificationBeenSentToday(),
     );
     notifyListeners();
-    if (sensor &&
-        permission &&
-        !_stepsService.foregroundTrackingStopped &&
-        (!_acceptSteps || local > native)) {
+    if (enabled &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) {
       await _startTracking();
     }
   }

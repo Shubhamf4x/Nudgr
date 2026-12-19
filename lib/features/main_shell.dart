@@ -18,7 +18,7 @@ import 'package:flutter/services.dart';
 import '../core/services/notification_service.dart';
 import 'home/home_screen.dart';
 import 'tasks/tasks_screen.dart';
-import 'nutrition/nutrition_screen.dart';
+import 'steps/steps_screen.dart';
 import 'profile/profile_screen.dart';
 import '../shared/widgets/floating_pill_nav_bar.dart';
 
@@ -74,7 +74,7 @@ class _MainShellState extends State<MainShell> {
       ),
       const TasksScreen(key: PageStorageKey('tasks')),
       const SizedBox.shrink(),
-      const NutritionScreen(key: PageStorageKey('nutrition')),
+      const StepsScreen(key: PageStorageKey('steps')),
       const ProfileScreen(key: PageStorageKey('profile')),
     ];
 

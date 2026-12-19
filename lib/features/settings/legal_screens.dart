@@ -9,7 +9,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const _LegalScreen(
       title: 'Privacy Policy',
-      lastUpdated: 'December 2, 2026',
+      lastUpdated: 'December 20, 2026',
       sections: _privacySections,
     );
   }
@@ -22,7 +22,7 @@ class TermsOfServiceScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const _LegalScreen(
       title: 'Terms of Service',
-      lastUpdated: 'December 2, 2026',
+      lastUpdated: 'December 20, 2026',
       sections: _termsSections,
     );
   }
@@ -30,29 +30,35 @@ class TermsOfServiceScreen extends StatelessWidget {
 
 const List<(String, List<String>)> _privacySections = [
   (
-    'Your account',
+    'Account',
     [
-      'Firebase handles sign-in. Nudgr stores your email, username and profile details. Username sign-in uses a public lookup that returns the email linked to a username.',
+      'Firebase handles sign-in. Nudgr stores your email, username and profile details. Anyone who knows your username can look up the associated email through the sign-in service.',
     ],
   ),
   (
     'Storage and sync',
     [
-      'Google sign-in syncs tasks, notes, categories, focus sessions, step history and your profile, including your cropped photo. With email sign-in, activity records stay in app storage.',
-      'NutriTracker entries and targets stay out of Nudgr cloud sync. Android may back up local records according to your device settings. Your theme is saved for this installation.',
+      'With Google sign-in, Nudgr syncs tasks, notes, categories, focus sessions, daily step totals and your profile photo. With email sign-in, activity records stay on your device.',
+      'Meal logs, nutrition targets, hourly steps and active minutes stay in app storage. Android backups may include local records. Your theme stays on this installation.',
     ],
   ),
   (
-    'Permissions and services',
+    'Permissions',
     [
-      'Physical activity access counts steps. Notifications show reminders and step progress. Camera or gallery access lets you choose a profile photo. You can change permissions in device settings.',
-      'Update checks contact GitHub. Firebase processes service and security diagnostics. Nudgr does not sell personal data or show ads.',
+      'Physical activity access lets Nudgr count steps in the background, including while your screen is locked. Pause tracking in Steps. Notifications show progress and reminders.',
+      'Camera and photo access let you choose a profile picture. Manage permissions in Android settings.',
     ],
   ),
   (
-    'Deletion and privacy requests',
+    'Other services',
     [
-      'Choose Delete account in Profile to delete your sign-in and local account records. Uninstalling alone leaves cloud records in place. For help with cloud deletion or privacy requests, contact the developer through the channel where you obtained Nudgr.',
+      'Update checks contact GitHub. Firebase processes account and security information. Nudgr has no ads and does not sell personal data.',
+    ],
+  ),
+  (
+    'Your choices',
+    [
+      'Delete account in Profile removes your sign-in and local account records. Cloud records may remain. Uninstalling does not delete them. For privacy or cloud deletion requests, contact the developer through the channel where you obtained Nudgr.',
     ],
   ),
 ];
@@ -61,32 +67,32 @@ const List<(String, List<String>)> _termsSections = [
   (
     'Using Nudgr',
     [
-      'By using Nudgr, you agree to these terms. You must be at least 13 and meet the minimum age required where you live. Keep your sign-in details secure.',
+      'By using Nudgr, you accept these terms. You must be at least 13 and meet the minimum age where you live. Keep your account secure.',
+      'Use Nudgr lawfully. Do not access other accounts, bypass security or interfere with the service. Misuse may result in suspension.',
     ],
   ),
   (
     'Your content',
     [
-      'You own your content. You permit Nudgr to store and process it to provide the features you use, including account sync.',
-      'Use Nudgr lawfully. Do not access other accounts, bypass security controls or disrupt the service. Access may be suspended for misuse.',
+      'You keep ownership of your content and allow Nudgr to store and process it to provide the features you use. Keep a separate copy of important records.',
     ],
   ),
   (
     'Activity and nutrition',
     [
-      'Step counts and nutrition totals are estimates for personal tracking. They are not medical advice.',
+      'Step counts, activity, distance, calories and nutrition values are estimates for personal use. Device settings and sensor availability affect results. Consult a qualified professional for medical advice.',
     ],
   ),
   (
-    'Availability and liability',
+    'Availability and responsibility',
     [
-      'Nudgr is provided as available. Keep a separate copy of important records. Where permitted by law, the developer disclaims warranties and liability for indirect losses. Your statutory rights remain in effect.',
+      'Nudgr is provided as available. Where permitted by law, the developer disclaims warranties and liability for indirect losses. Your statutory rights remain unchanged.',
     ],
   ),
   (
-    'Ending use and changes',
+    'Changes and account closure',
     [
-      'You can delete your account from Profile. The Privacy Policy explains how your data is handled. Revised terms will appear here with an updated date.',
+      'Updated terms appear here with a revised date. You can delete your account in Profile. See the Privacy Policy for details on stored data.',
     ],
   ),
 ];
