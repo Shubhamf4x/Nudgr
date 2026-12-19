@@ -48,7 +48,7 @@ void main() {
     },
   );
 
-  test('upgrade preserves local Dark while restoring an old backup defaults to Calm', () async {
+  test('upgrade preserves local Dark while restoring an old backup defaults to Light', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     for (final upgrade in [true, false]) {
@@ -68,14 +68,14 @@ void main() {
       await ThemeProvider.initialize(prefs, 'user');
       expect(
         ThemeProvider(prefs, 'user').themeType,
-        upgrade ? AppThemeType.dark : AppThemeType.calm,
+        upgrade ? AppThemeType.dark : AppThemeType.light,
       );
       await ThemeProvider(prefs, 'user').setTheme(AppThemeType.dark);
       await ThemeProvider.initialize(prefs, 'user');
       expect(ThemeProvider(prefs, 'user').themeType, AppThemeType.dark);
       expect(prefs.getKeys().where((k) => k.startsWith('appearance')), isEmpty);
       await ThemeProvider.forget('user');
-      expect(ThemeProvider(prefs, 'user').themeType, AppThemeType.calm);
+      expect(ThemeProvider(prefs, 'user').themeType, AppThemeType.light);
     }
   });
 }

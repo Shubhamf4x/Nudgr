@@ -9,8 +9,12 @@ import 'package:nudgr/features/settings/appearance_screen.dart';
 import 'package:nudgr/shared/providers/theme_provider.dart';
 
 void main() {
+  test('previous Calm preferences open Light', () {
+    expect(AppThemeType.fromPreference('calm'), AppThemeType.light);
+  });
+
   testWidgets(
-    'login and registration always render light Calm even under a Dark app',
+    'login and registration always render Light even under a Dark app',
     (tester) async {
       for (final screen in [const LoginScreen(), const RegisterScreen()]) {
         await tester.pumpWidget(
@@ -18,8 +22,8 @@ void main() {
         );
         final theme = Theme.of(tester.element(find.byType(Scaffold)));
         expect(theme.brightness, Brightness.light);
-        expect(theme.scaffoldBackgroundColor, AppTheme.ivory);
-        expect(theme.colorScheme.primary, AppTheme.sage);
+        expect(theme.scaffoldBackgroundColor, Colors.white);
+        expect(theme.colorScheme.primary, const Color(0xff161616));
       }
     },
   );
@@ -51,10 +55,10 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         await ThemeProvider.migrate(prefs, 'returning');
         final provider = ThemeProvider(prefs, 'returning');
-        expect(ThemeProvider(prefs, 'new').themeType, AppThemeType.calm);
+        expect(ThemeProvider(prefs, 'new').themeType, AppThemeType.light);
         expect(
           provider.themeType,
-          index >= 1 && index <= 6 ? AppThemeType.dark : AppThemeType.calm,
+          index >= 1 && index <= 6 ? AppThemeType.dark : AppThemeType.light,
         );
         expect(
           (await SharedPreferences.getInstance()).containsKey('app_theme'),
@@ -65,12 +69,12 @@ void main() {
     },
   );
   testWidgets(
-    'fresh install opens in Calm and the chosen theme survives restart',
+    'fresh install opens in Light and the chosen theme survives restart',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final provider = ThemeProvider(prefs, 'first');
-      expect(provider.themeType, AppThemeType.calm);
+      expect(provider.themeType, AppThemeType.light);
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
           value: provider,
@@ -80,7 +84,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Calm'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
       expect(find.text('Dark'), findsOneWidget);
       expect(AppThemeType.values.length, 4);
       await tester.tap(find.text('Dark'));
@@ -90,8 +94,8 @@ void main() {
         Brightness.dark,
       );
       final restored = ThemeProvider(prefs, 'first');
-      expect(ThemeProvider(prefs, null).themeType, AppThemeType.calm);
-      expect(ThemeProvider(prefs, 'second').themeType, AppThemeType.calm);
+      expect(ThemeProvider(prefs, null).themeType, AppThemeType.light);
+      expect(ThemeProvider(prefs, 'second').themeType, AppThemeType.light);
       expect(restored.themeType, AppThemeType.dark);
       for (final pastel in [AppThemeType.lime, AppThemeType.peach]) {
         await tester.scrollUntilVisible(find.text(pastel.label), 160);
@@ -104,14 +108,14 @@ void main() {
         expect(provider.theme.colorScheme.onSurface, const Color(0xff161616));
         expect(ThemeProvider(prefs, 'first').themeType, pastel);
       }
-      await tester.scrollUntilVisible(find.text('Calm').hitTestable(), -160);
-      await tester.tap(find.text('Calm'));
+      await tester.scrollUntilVisible(find.text('Light').hitTestable(), -160);
+      await tester.tap(find.text('Light'));
       await tester.pumpAndSettle();
       expect(
         Theme.of(tester.element(find.text('Appearance'))).brightness,
         Brightness.light,
       );
-      expect(provider.themeType, AppThemeType.calm);
+      expect(provider.themeType, AppThemeType.light);
     },
   );
 }
