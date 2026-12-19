@@ -216,9 +216,9 @@ class _RegisterScreenState extends State<_RegisterForm> {
                   child: ElevatedButton(
                     onPressed: _isLoading || _isGoogleLoading ? null : _handleRegister,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF596F5E),
+                      backgroundColor: Theme.of(context).colorScheme.primary,
                       foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFF596F5E)
+                      disabledBackgroundColor: Theme.of(context).colorScheme.primary
                           .withValues(alpha: 0.5),
                       shape: const StadiumBorder(),
                       elevation: 0,

@@ -83,28 +83,16 @@ class _LoginScreenState extends State<_LoginForm> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 36),
-                Center(
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Center(
-                      child: Text(
-                        'N',
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w700,
-                          color: Theme.of(context).colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
+                const SizedBox(height: 16),
+                const Center(
+                  child: Image(
+                    image: AssetImage('assets/branding/nudgr.png'),
+                    width: 100,
+                    height: 100,
+                    semanticLabel: 'Nudgr',
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 Text(
                   'Welcome back',
                   style: AppTextStyles.googleSans(
@@ -184,7 +172,7 @@ class _LoginScreenState extends State<_LoginForm> {
                     child: Text(
                       'Forgot password?',
                       style: AppTextStyles.googleSans(
-                        color: const Color(0xFF596F5E),
+                        color: Theme.of(context).colorScheme.primary,
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
                       ),
@@ -200,9 +188,9 @@ class _LoginScreenState extends State<_LoginForm> {
                   child: ElevatedButton(
                     onPressed: _isLoading || _isGoogleLoading ? null : _handleLogin,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF596F5E),
+                      backgroundColor: Theme.of(context).colorScheme.primary,
                       foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFF596F5E)
+                      disabledBackgroundColor: Theme.of(context).colorScheme.primary
                           .withValues(alpha: 0.5),
                       shape: const StadiumBorder(),
                       elevation: 0,

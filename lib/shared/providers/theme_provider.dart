@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_theme.dart';
 
 enum AppThemeType {
-  calm('Calm'),
+  light('Light'),
   dark('Dark'),
   lime('Lime'),
   peach('Peach');
@@ -16,14 +16,14 @@ enum AppThemeType {
   const AppThemeType(this.label);
 
   ThemeData get theme => switch (this) {
-    calm => AppTheme.lightTheme,
+    light => AppTheme.lightTheme,
     dark => AppTheme.darkTheme,
     lime => AppTheme.limeTheme,
     peach => AppTheme.peachTheme,
   };
 
   static AppThemeType fromPreference(Object? value) =>
-      values.firstWhere((type) => type.name == value, orElse: () => calm);
+      values.firstWhere((type) => type.name == value, orElse: () => light);
 }
 
 class ThemeProvider extends ChangeNotifier {
@@ -96,7 +96,7 @@ class ThemeProvider extends ChangeNotifier {
           (saved == null && legacy is int && legacy >= 1 && legacy <= 6);
       await prefs.setString(
         'appearance:$previousOwner',
-        dark ? 'dark' : 'calm',
+        dark ? 'dark' : 'light',
       );
     }
     await prefs.remove('appearance');

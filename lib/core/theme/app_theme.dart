@@ -5,11 +5,7 @@ import '../constants/app_constants.dart';
 import 'package:flutter/services.dart';
 
 class AppTheme {
-  static const sage = Color(0xff596f5e);
   static const moss = Color(0xffa7b3a0);
-  static const mist = Color(0xffdedfd6);
-  static const ivory = Color(0xfff4efe8);
-  static const sand = Color(0xffc9bdaf);
   static final lightTheme = _build(false);
   static final darkTheme = _build(true);
 
@@ -18,52 +14,58 @@ class AppTheme {
 
   static ThemeData _build(bool dark, {Color? pastel}) {
     final brightness = dark ? Brightness.dark : Brightness.light;
-    final canvas = pastel ?? (dark ? const Color(0xff171d19) : ivory);
+    final canvas = pastel ?? (dark ? const Color(0xff171d19) : Colors.white);
     Color tone(Color light, Color night, Color tinted) =>
         pastel != null ? tinted : (dark ? night : light);
     const black = Color(0xff161616);
     final panel = tone(
-      const Color(0xfffaf7f1),
+      Colors.white,
       const Color(0xff252d27),
       Color.lerp(canvas, Colors.white, .42)!,
     );
-    final ink = tone(const Color(0xff27332b), const Color(0xffedf0e8), black);
+    final ink = tone(black, const Color(0xffedf0e8), black);
     final muted = tone(
-      const Color(0xff576358),
+      const Color(0xff595959),
       const Color(0xffbdc6b8),
       const Color(0xff383833),
     );
     final edge = tone(
-      const Color(0xffd9d4c9),
+      const Color(0xffe2e2e2),
       const Color(0xff485448),
       Color.lerp(canvas, black, .18)!,
     );
-    final accent = tone(sage, const Color(0xffb2c9ad), black);
+    final accent = tone(black, const Color(0xffb2c9ad), black);
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: pastel ?? sage,
+          seedColor: pastel ?? (dark ? const Color(0xff596f5e) : black),
           brightness: brightness,
         ).copyWith(
           primary: accent,
+          surfaceTint: tone(Colors.transparent, accent, accent),
+          surfaceContainer: tone(
+            const Color(0xfff6f6f6),
+            const Color(0xff252d27),
+            panel,
+          ),
           onPrimary: dark ? const Color(0xff203324) : Colors.white,
-          secondary: tone(const Color(0xff56644c), moss, muted),
+          secondary: tone(const Color(0xff484848), moss, muted),
           surface: panel,
           onSurface: ink,
           onSurfaceVariant: muted,
           outlineVariant: edge,
           surfaceContainerLow: panel,
           surfaceContainerHighest: tone(
-            const Color(0xffe9e6dd),
+            const Color(0xffeeeeee),
             const Color(0xff333d34),
             Color.lerp(canvas, black, .08)!,
           ),
           primaryContainer: tone(
-            const Color(0xffdde5d8),
+            const Color(0xffededed),
             const Color(0xff354938),
             Color.lerp(canvas, black, .12)!,
           ),
           onPrimaryContainer: tone(
-            const Color(0xff304333),
+            const Color(0xff161616),
             const Color(0xffdeecd9),
             black,
           ),
