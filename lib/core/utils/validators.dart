@@ -7,19 +7,16 @@ class InputValidators {
   static const int maxTaskDescriptionLength = 5000;
   static const int maxUsernameLength = 32;
   static const int minUsernameLength = 3;
-  static const int maxDisplayNameLength = 100;
-  static const int maxBioLength = 500;
-
   static final _usernameAllowed = RegExp(r'^[a-z0-9._-]+$');
 
   static String clampLength(String value, int maxLength) =>
       value.length <= maxLength ? value : value.substring(0, maxLength);
 
   static String sanitizeUsername(String raw) {
-    final cleaned = raw
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9._-]'), '');
+    final cleaned = raw.trim().toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9._-]'),
+      '',
+    );
     return clampLength(cleaned, maxUsernameLength);
   }
 
@@ -27,21 +24,6 @@ class InputValidators {
     if (username.length < minUsernameLength) return false;
     if (username.length > maxUsernameLength) return false;
     return _usernameAllowed.hasMatch(username);
-  }
-
-  static String? validateUsername(String? value) {
-    final v = (value ?? '').trim();
-    if (v.isEmpty) return null;
-    if (v.length < minUsernameLength) {
-      return 'Username must be at least $minUsernameLength characters';
-    }
-    if (v.length > maxUsernameLength) {
-      return 'Username must be at most $maxUsernameLength characters';
-    }
-    if (!isValidUsername(sanitizeUsername(v)) || sanitizeUsername(v) != v.toLowerCase()) {
-      return 'Only letters, numbers, dots, dashes and underscores are allowed';
-    }
-    return null;
   }
 
   static String? validateEmail(String? value) {

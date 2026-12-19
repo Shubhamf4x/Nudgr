@@ -87,38 +87,60 @@ void main() {
       });
 
       final auth = AuthService.getInstance();
-      await auth.initialize();
+      await auth.initialize(firebaseUid: 'uid-restore-1');
 
       expect(auth.isAuthenticated, isTrue);
       expect(auth.currentUser!.id, 'uid-restore-1');
     });
 
-    test('malformed stored session still restores instead of forcing login',
-        () async {
-      SharedPreferences.setMockInitialValues({
-        'auth_version': '2.0',
-        'current_user':
-            '{"id":"uid-2","email":"b@example.com","displayName":"User B","lastSeen":null,"createdAt":null,"updatedAt":null,"preferences":null,"statistics":null}',
-      });
+    test(
+      'malformed stored session still restores instead of forcing login',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'auth_version': '2.0',
+          'current_user': '{"id":"uid-2","email":"b@example.com","displayName":"User B","lastSeen":null,"createdAt":null,"updatedAt":null,"preferences":null,"statistics":null}',
+        });
 
-      final auth = AuthService.getInstance();
-      await auth.initialize();
+        final auth = AuthService.getInstance();
+        await auth.initialize(firebaseUid: 'uid-2');
 
-      expect(auth.isAuthenticated, isTrue);
-      expect(auth.currentUser!.displayName, 'User B');
-    });
+        expect(auth.isAuthenticated, isTrue);
+        expect(auth.currentUser!.displayName, 'User B');
+      },
+    );
 
-    test('no session and no local accounts leaves the user unauthenticated',
-        () async {
-      SharedPreferences.setMockInitialValues({
-        'auth_version': '2.0',
-      });
+    test(
+      'no session and no local accounts leaves the user unauthenticated',
+      () async {
+        SharedPreferences.setMockInitialValues({'auth_version': '2.0'});
 
-      final auth = AuthService.getInstance();
-      await auth.initialize();
+        final auth = AuthService.getInstance();
+        await auth.initialize(firebaseUid: null);
 
-      expect(auth.isAuthenticated, isFalse);
-    });
+        expect(auth.isAuthenticated, isFalse);
+      },
+    );
+
+    test(
+      'cached profiles cannot open without a matching Firebase session',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'auth_version': '2.0',
+          'current_user': jsonEncode({
+            'id': 'cached',
+            'email': 'a@example.com',
+          }),
+          'registered_users': jsonEncode([
+            {'id': 'cached', 'email': 'a@example.com'},
+          ]),
+        });
+        final auth = AuthService.getInstance();
+        for (final uid in [null, 'different']) {
+          await auth.initialize(firebaseUid: uid);
+          expect(auth.isAuthenticated, isFalse);
+        }
+      },
+    );
 
     test('explicit logout keeps the user logged out across restarts', () async {
       SharedPreferences.setMockInitialValues({
@@ -132,45 +154,47 @@ void main() {
             'lastSeen': '2026-08-30T10:00:00.000',
             'createdAt': '2026-08-30T09:00:00.000',
             'updatedAt': '2026-08-30T10:00:00.000',
-          }
+          },
         ]),
       });
 
       final auth = AuthService.getInstance();
-      await auth.initialize();
+      await auth.initialize(firebaseUid: 'uid-old');
 
       expect(auth.isAuthenticated, isFalse);
     });
 
-    test('last active local account is restored when storage session is gone',
-        () async {
-      SharedPreferences.setMockInitialValues({
-        'auth_version': '2.0',
-        'registered_users': jsonEncode([
-          {
-            'id': 'uid-a',
-            'email': 'a@example.com',
-            'displayName': 'User A',
-            'lastSeen': '2026-08-29T10:00:00.000',
-            'createdAt': '2026-08-29T09:00:00.000',
-            'updatedAt': '2026-08-29T10:00:00.000',
-          },
-          {
-            'id': 'uid-b',
-            'email': 'b@example.com',
-            'displayName': 'User B',
-            'lastSeen': '2026-08-30T18:00:00.000',
-            'createdAt': '2026-08-30T09:00:00.000',
-            'updatedAt': '2026-08-30T18:00:00.000',
-          }
-        ]),
-      });
+    test(
+      'only the account matching Firebase is restored from saved profiles',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'auth_version': '2.0',
+          'registered_users': jsonEncode([
+            {
+              'id': 'uid-a',
+              'email': 'a@example.com',
+              'displayName': 'User A',
+              'lastSeen': '2026-08-29T10:00:00.000',
+              'createdAt': '2026-08-29T09:00:00.000',
+              'updatedAt': '2026-08-29T10:00:00.000',
+            },
+            {
+              'id': 'uid-b',
+              'email': 'b@example.com',
+              'displayName': 'User B',
+              'lastSeen': '2026-08-30T18:00:00.000',
+              'createdAt': '2026-08-30T09:00:00.000',
+              'updatedAt': '2026-08-30T18:00:00.000',
+            },
+          ]),
+        });
 
-      final auth = AuthService.getInstance();
-      await auth.initialize();
+        final auth = AuthService.getInstance();
+        await auth.initialize(firebaseUid: 'uid-a');
 
-      expect(auth.isAuthenticated, isTrue);
-      expect(auth.currentUser!.id, 'uid-b');
-    });
+        expect(auth.isAuthenticated, isTrue);
+        expect(auth.currentUser!.id, 'uid-a');
+      },
+    );
   });
 }

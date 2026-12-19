@@ -130,8 +130,6 @@ class TasksProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> addTask(TaskModel task) => updateTask(task);
-
   Future<void> updateTask(TaskModel task) async {
     await Future.wait([_db.saveTask(task), _sync.saveTaskToFirestore(task)]);
     await loadData();
@@ -181,26 +179,6 @@ class TasksProvider extends ChangeNotifier {
     await loadData();
     await _scheduleTaskAlerts(updated);
     if (insert) await _scheduleTaskAlerts(next);
-  }
-
-  Future<void> toggleSubtask(String taskId, String subtaskId) async {
-    final task = _state.tasks.where((t) => t.id == taskId).firstOrNull;
-    if (task == null || task.id.isEmpty) return;
-    final subtaskIndex = task.subtasks.indexWhere((s) => s.id == subtaskId);
-    if (subtaskIndex < 0) return;
-    final updated = task.copyWith(
-      subtasks: [
-        for (var i = 0; i < task.subtasks.length; i++)
-          i == subtaskIndex
-              ? task.subtasks[i].copyWith(
-                  isCompleted: !task.subtasks[i].isCompleted,
-                )
-              : task.subtasks[i],
-      ],
-      updatedAt: DateTime.now(),
-      isSynced: false,
-    );
-    await updateTask(updated);
   }
 
   Future<void> addCategory(CategoryModel category) async {

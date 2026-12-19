@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 class GlassBackground extends Decoration {
@@ -33,35 +31,48 @@ class _GlassPainter extends BoxPainter {
           stops: [0, .46, .72, 1],
         ).createShader(rect),
     );
-    final unit = size.shortestSide;
-    void sweep(Path path, double width, double blur, Color color) {
-      canvas.drawPath(
-        path,
+    void light(double x, double y, double angle, double spread, int color) {
+      canvas.save();
+      canvas.translate(w * x, h * y);
+      canvas.rotate(angle);
+      canvas.scale(w * .86, size.shortestSide * spread);
+      const bounds = Rect.fromLTRB(-1, -1, 1, 1);
+      canvas.drawRect(
+        bounds,
         Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = unit * width
-          ..color = color
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, unit * blur),
+          ..shader = RadialGradient(
+            colors: [Color(color), Color(color & 0x00ffffff)],
+          ).createShader(bounds),
       );
+      canvas.restore();
     }
 
-    final arc = Path()
-      ..moveTo(-.16 * w, .22 * h)
-      ..cubicTo(.22 * w, .015 * h, 1.26 * w, .25 * h, .73 * w, .6 * h)
-      ..cubicTo(.42 * w, .79 * h, -.05 * w, .69 * h, -.23 * w, 1.09 * h);
-    sweep(arc, .38, .17, const Color(0x423e565d));
-    sweep(arc, .12, .054, const Color(0x755e7179));
-    sweep(arc, .032, .017, const Color(0x99aac0d2));
-    sweep(
-      Path()
-        ..moveTo(-.1 * w, .93 * h)
-        ..cubicTo(.36 * w, .54 * h, .66 * w, 1.07 * h, 1.15 * w, .56 * h),
-      .11,
-      .066,
-      const Color(0x717d939b),
-    );
+    light(.4, .22, .39, .32, 0x79496570);
+    light(.39, .21, .39, .065, 0x88b9cbd6);
+    light(.65, .71, -.63, .24, 0x7559727c);
+    light(.68, .70, -.63, .07, 0x558ea6b1);
     canvas.restore();
   }
+}
+
+class ThemeBackdrop extends StatelessWidget {
+  const ThemeBackdrop({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      RepaintBoundary(
+        child: DecoratedBox(
+          decoration:
+              Theme.of(context).scaffoldBackgroundColor == Colors.transparent
+              ? const GlassBackground()
+              : const BoxDecoration(),
+        ),
+      ),
+      child,
+    ],
+  );
 }
 
 class AppCard extends StatelessWidget {
@@ -84,38 +95,27 @@ class AppCard extends StatelessWidget {
     final body = padding == null
         ? child
         : Padding(padding: padding!, child: child);
-    if (theme.scaffoldBackgroundColor != Colors.transparent || color != null) {
-      return Card(
-        margin: margin,
-        color: color,
-        clipBehavior: clipBehavior,
+    final glass =
+        theme.scaffoldBackgroundColor == Colors.transparent && color == null;
+    return Card(
+      margin: margin,
+      color: color,
+      clipBehavior: clipBehavior ?? (glass ? Clip.antiAlias : Clip.none),
+      child: DecoratedBox(
+        decoration: glass
+            ? const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0x1affffff),
+                    Color(0x03ffffff),
+                    Color(0x10f1faff),
+                  ],
+                ),
+              )
+            : const BoxDecoration(),
         child: body,
-      );
-    }
-    final radius = BorderRadius.circular(24);
-    return Padding(
-      padding: margin ?? const EdgeInsets.all(4),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 13, sigmaY: 13),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(color: const Color(0x42ffffff), width: .9),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0x29ffffff),
-                  Color(0x11ffffff),
-                  Color(0x1ef1faff),
-                ],
-              ),
-            ),
-            child: Material(type: MaterialType.transparency, child: body),
-          ),
-        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../constants/color_constants.dart';
 
 class Helpers {
@@ -18,10 +19,6 @@ class Helpers {
       return DateFormat('EEEE, MMM d').format(date);
     }
     return DateFormat('MMM d, yyyy').format(date);
-  }
-
-  static String formatTime(DateTime date) {
-    return DateFormat('h:mm a').format(date);
   }
 
   static String formatRelativeTime(DateTime date) {
@@ -62,26 +59,11 @@ class Helpers {
     }
   }
 
-  static IconData getPriorityIcon(String priority) {
-    switch (priority.toLowerCase()) {
-      case 'low':
-        return Icons.arrow_downward_rounded;
-      case 'medium':
-        return Icons.remove_rounded;
-      case 'high':
-        return Icons.arrow_upward_rounded;
-      case 'urgent':
-        return Icons.priority_high_rounded;
-      default:
-        return Icons.remove_rounded;
-    }
-  }
-
-  static Color getCategoryColor(int index) {
-    return ColorConstants.categoryColors[index % ColorConstants.categoryColors.length];
-  }
-
-  static void showSnackBar(BuildContext context, String message, {bool isError = false}) {
+  static void showSnackBar(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+  }) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),

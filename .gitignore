@@ -65,3 +65,4 @@ node_modules/
 
 *.p12
 *.pfx
+/android/app/google-services.json

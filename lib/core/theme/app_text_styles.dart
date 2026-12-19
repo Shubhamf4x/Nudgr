@@ -34,10 +34,6 @@ class AppTextStyles {
       letterSpacing: letterSpacing ?? ((fontSize ?? 14) >= 20 ? -.65 : -.1),
     );
   }
-
-  static TextStyle googleSansTextTheme() {
-    return const TextStyle(fontFamily: AppConstants.fontFamily);
-  }
 }
 
 class _NudgrTextScaler extends TextScaler {

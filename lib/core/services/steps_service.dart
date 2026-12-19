@@ -173,9 +173,17 @@ class StepsService {
     if (jsonString == _historyJson) return List.of(_history);
     try {
       final jsonList = jsonDecode(jsonString) as List<dynamic>;
-      _history = jsonList
-          .map((e) => StepDayModel.fromJson(e as Map<String, dynamic>))
-          .toList();
+      final days = <StepDayModel>[];
+      for (final item in jsonList.whereType<Map<String, dynamic>>()) {
+        try {
+          days.add(StepDayModel.fromJson(item));
+        } on FormatException {
+          continue;
+        } on TypeError {
+          continue;
+        }
+      }
+      _history = days;
       _historyJson = jsonString;
       return List.of(_history);
     } catch (_) {
@@ -227,6 +235,7 @@ class StepsService {
       lastUpdated: DateTime.now(),
     );
 
+    if (previous == record) return;
     if (index >= 0) {
       history[index] = record;
     } else {
@@ -281,16 +290,8 @@ class StepsService {
     return _prefs?.getInt('step_daily_goal') ?? 10000;
   }
 
-  Future<void> setDailyGoal(int goal) async {
-    await _prefs!.setInt('step_daily_goal', goal);
-  }
-
   bool areNotificationsEnabled() {
     return _prefs?.getBool('step_notifications_enabled') ?? true;
-  }
-
-  Future<void> setNotificationsEnabled(bool enabled) async {
-    await _prefs!.setBool('step_notifications_enabled', enabled);
   }
 
   bool hasGoalNotificationBeenSentToday() {

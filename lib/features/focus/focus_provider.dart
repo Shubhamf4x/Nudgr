@@ -99,33 +99,6 @@ class FocusState {
         )
         .fold(0, (sum, s) => sum + s.actualDurationMinutes);
   }
-
-  int get currentStreak {
-    if (sessions.isEmpty) return 0;
-    int streak = 0;
-    final today = DateTime.now();
-    var checkDate = DateTime(today.year, today.month, today.day);
-
-    for (int i = 0; i < 365; i++) {
-      final hasSession = sessions.any(
-        (s) =>
-            s.isCompleted &&
-            s.startTime.year == checkDate.year &&
-            s.startTime.month == checkDate.month &&
-            s.startTime.day == checkDate.day,
-      );
-      if (hasSession) {
-        streak++;
-        checkDate = checkDate.subtract(const Duration(days: 1));
-      } else if (i == 0) {
-        checkDate = checkDate.subtract(const Duration(days: 1));
-        continue;
-      } else {
-        break;
-      }
-    }
-    return streak;
-  }
 }
 
 class FocusProvider extends ChangeNotifier {
@@ -282,11 +255,6 @@ class FocusProvider extends ChangeNotifier {
     _db.saveFocusSession(session);
     _sync.saveFocusSessionToFirestore(session);
     _state = _state.copyWith(sessions: [..._state.sessions, session]);
-  }
-
-  void setTask(String? taskId, String? taskTitle) {
-    _state = _state.copyWith(taskId: taskId, taskTitle: taskTitle);
-    notifyListeners();
   }
 
   void setDurations({int? focusDuration, int? shortBreak, int? longBreak}) {

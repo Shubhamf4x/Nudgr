@@ -28,6 +28,26 @@ void main() {
         repo,
       );
 
+  test('update downloads must match the advertised release and file', () {
+    final result = UpdateService.evaluateRelease(
+      {
+        'tag_name': 'v2.0.0',
+        'assets': [
+          {
+            'name': 'universal.apk',
+            'browser_download_url':
+                'https://github.com/$repo/releases/download/v1.0.0/universal.apk',
+          },
+        ],
+      },
+      '1.0.0',
+      '1',
+      repo,
+    ) as UpdateAvailable;
+    expect(result.isApk, isFalse);
+    expect(result.downloadUrl, endsWith('/tag/v2.0.0'));
+  });
+
   test(
     'updates compare release and build numbers and select compatible downloads',
     () {

@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -299,14 +298,7 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
             Positioned.fill(
               child: GestureDetector(
                 onTap: widget.onClose,
-                child:
-                    Theme.of(context).scaffoldBackgroundColor ==
-                        Colors.transparent
-                    ? BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(color: const Color(0x66080b0c)),
-                      )
-                    : Container(color: Colors.black45),
+                child: const ColoredBox(color: Colors.black54),
               ),
             ),
             ...List.generate(actions.length, (index) {

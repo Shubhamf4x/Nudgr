@@ -1,3 +1,4 @@
+const { before, after, beforeEach, describe, it } = require('node:test');
 
 const {
   initializeTestEnvironment,

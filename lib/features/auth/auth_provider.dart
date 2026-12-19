@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import 'dart:async';
+
 import '../../core/services/notification_service.dart';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/models/user_model.dart';
@@ -40,9 +44,11 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
 
     try {
-      await _authService.initialize();
+      await _authService.initialize(
+        firebaseUid: FirebaseAuth.instance.currentUser?.uid,
+      );
     } catch (e) {
-      debugPrint('Auth init failed: $e');
+      if (kDebugMode) debugPrint('Auth init failed: $e');
     }
 
     _user = _authService.currentUser;
@@ -62,34 +68,6 @@ class AuthProvider extends ChangeNotifier {
       _state = AuthState.unauthenticated;
     }
     notifyListeners();
-  }
-
-  void completeRestore() {
-    final original = _user;
-    _authService.completeRestore().then((_) async {
-      if (!identical(original, _user)) return;
-      final refreshed = _authService.currentUser;
-      if (refreshed == null) {
-        if (_user == null && _state == AuthState.unauthenticated) {
-          notifyListeners();
-        }
-        return;
-      }
-      if (_user == null || refreshed.updatedAt.isAfter(_user!.updatedAt)) {
-        _user = refreshed;
-        if (_state == AuthState.unauthenticated) {
-          try {
-            await _activateSession();
-            _state = AuthState.authenticated;
-          } catch (e) {
-            _error = e.toString();
-            _state = AuthState.error;
-            _user = null;
-          }
-        }
-        notifyListeners();
-      }
-    });
   }
 
   Future<void> _activateSession() async {
@@ -112,7 +90,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       await notifications.restoreAlerts(_db.getTasks());
     } catch (e) {
-      debugPrint('Reminder restore failed: $e');
+      if (kDebugMode) debugPrint('Reminder restore failed: $e');
     }
   }
 
@@ -198,7 +176,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       await NotificationService.getInstance().suspendAccountAlerts();
     } catch (e) {
-      debugPrint('Reminder cleanup failed: $e');
+      if (kDebugMode) debugPrint('Reminder cleanup failed: $e');
     }
     _user = null;
     _state = AuthState.unauthenticated;
@@ -252,7 +230,7 @@ class AuthProvider extends ChangeNotifier {
       try {
         await NotificationService.getInstance().suspendAccountAlerts();
       } catch (e) {
-        debugPrint('Reminder cleanup failed: $e');
+        if (kDebugMode) debugPrint('Reminder cleanup failed: $e');
       }
       await StepsService.getInstance().stopForegroundTracking();
       await _db.eraseOwner(uid);

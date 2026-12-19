@@ -108,15 +108,6 @@ class NotesProvider extends ChangeNotifier {
     await loadData();
   }
 
-  Future<void> togglePin(NoteModel note) async {
-    final updated = note.copyWith(
-      isPinned: !note.isPinned,
-      updatedAt: DateTime.now(),
-      isSynced: false,
-    );
-    await updateNote(updated);
-  }
-
   Future<void> addCategory(CategoryModel category) async {
     await Future.wait([
       _db.saveCategory(category),
