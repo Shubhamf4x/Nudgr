@@ -339,11 +339,11 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                         width: 52,
                         height: 52,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF778570),
+                          color: Theme.of(context).colorScheme.primary,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF778570)
+                              color: Theme.of(context).colorScheme.primary
                                   .withValues(alpha: 0.4),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
@@ -354,7 +354,7 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                           child: Icon(
                             action.icon,
                             size: 24,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onPrimary,
                           ),
                         ),
                       ),

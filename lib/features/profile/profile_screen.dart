@@ -411,7 +411,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: !cloudEnabled
                         ? Theme.of(context).colorScheme.primary
                         : data.isOnline
-                        ? const Color(0xFF67846A)
+                        ? const Color(0xff737389)
                         : Colors.grey,
                     size: 20,
                   ),
@@ -463,7 +463,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       color: !cloudEnabled
                           ? Theme.of(context).colorScheme.primary
                           : data.isOnline
-                          ? const Color(0xFF67846A)
+                          ? const Color(0xff737389)
                           : Colors.grey,
                     ),
                   ),
@@ -557,7 +557,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _MenuItem(
         icon: Icons.settings_rounded,
         title: 'Settings',
-        color: const Color(0xFF688383),
+        color: const Color(0xff67718a),
         onTap: () {
           Navigator.push(
             context,
@@ -568,13 +568,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _MenuItem(
         icon: Icons.download_rounded,
         title: 'Check for updates',
-        color: const Color(0xFF6A857B),
+        color: const Color(0xff716580),
         onTap: _checkForUpdates,
       ),
       _MenuItem(
         icon: Icons.help_outline_rounded,
         title: 'About Nudgr',
-        color: const Color(0xFF688383),
+        color: const Color(0xff67718a),
         onTap: () => _showAboutNudgr(),
       ),
     ];
@@ -678,7 +678,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             'No newer release is available (installed v${result.currentVersion}).',
             style: AppTextStyles.googleSans(color: Colors.white),
           ),
-          backgroundColor: const Color(0xFF67846A),
+          backgroundColor: const Color(0xff737389),
           behavior: SnackBarBehavior.floating,
         ),
       );

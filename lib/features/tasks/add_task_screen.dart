@@ -520,7 +520,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         showModalBottomSheet(
           context: context,
           backgroundColor: isDark
-              ? const Color(0xFF394539)
+              ? const Color(0xff363639)
               : Theme.of(context).colorScheme.surface,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(16)),

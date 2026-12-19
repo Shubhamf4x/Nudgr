@@ -212,13 +212,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               gradient: hasImage
                   ? null
                   : const LinearGradient(
-                      colors: [Color(0xFF596F5E), Color(0xFF73876F)],
+                      colors: [Color(0xff343438), Color(0xff515156)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF596F5E).withValues(alpha: 0.3),
+                  color: const Color(0xff343438).withValues(alpha: 0.3),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
@@ -341,7 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             child: RepaintBoundary(
               child: CustomPaint(
                 size: const Size(double.infinity, 180),
-                painter: ActivityGraphPainter(data: data, maxValue: displayMax),
+                painter: ActivityGraphPainter(data: data, maxValue: displayMax, ink: Theme.of(context).colorScheme.onSurface),
               ),
             ),
           ),
@@ -366,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 style: AppTextStyles.googleSans(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF596F5E),
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 2),
@@ -454,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         height: h,
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
-                            colors: [Color(0xFF596F5E), Color(0xFF84947F)],
+                            colors: [Color(0xff343438), Color(0xff535358)],
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
                           ),
@@ -534,7 +534,8 @@ class ActivityGraphPainter extends CustomPainter {
   final List<double> data;
   final double maxValue;
 
-  ActivityGraphPainter({required this.data, required this.maxValue});
+  final Color ink;
+  ActivityGraphPainter({required this.data, required this.maxValue, required this.ink});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -575,8 +576,8 @@ class ActivityGraphPainter extends CustomPainter {
       Paint()
         ..shader = LinearGradient(
           colors: [
-            const Color(0xFF596F5E).withValues(alpha: 0.2),
-            const Color(0xFF596F5E).withValues(alpha: 0.01),
+            ink.withValues(alpha: 0.2),
+            ink.withValues(alpha: 0.01),
           ],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -600,8 +601,8 @@ class ActivityGraphPainter extends CustomPainter {
     canvas.drawPath(
       linePath,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFF8B9C88), Color(0xFF596F5E), Color(0xFF73876F)],
+        ..shader = LinearGradient(
+          colors: [ink.withValues(alpha: .45), ink],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ).createShader(Rect.fromLTWH(0, 0, width, height))
@@ -612,11 +613,11 @@ class ActivityGraphPainter extends CustomPainter {
     );
 
     final lp = points.last;
-    canvas.drawCircle(lp, 5, Paint()..color = const Color(0xFF596F5E));
+    canvas.drawCircle(lp, 5, Paint()..color = ink);
     canvas.drawCircle(lp, 3, Paint()..color = Colors.white);
 
     final dashPaint = Paint()
-      ..color = const Color(0xFF596F5E).withValues(alpha: 0.4)
+      ..color = ink.withValues(alpha: 0.4)
       ..strokeWidth = 1;
     canvas.drawLine(
       Offset(lp.dx, lp.dy + 6),
@@ -627,7 +628,7 @@ class ActivityGraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant ActivityGraphPainter oldDelegate) {
-    if (oldDelegate.maxValue != maxValue) return true;
+    if (oldDelegate.ink != ink || oldDelegate.maxValue != maxValue) return true;
     if (oldDelegate.data.length != data.length) return true;
     for (int i = 0; i < data.length; i++) {
       if (oldDelegate.data[i] != data[i]) return true;
