@@ -420,7 +420,9 @@ class NotificationService {
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: Theme.of(dialogContext).cardTheme.color,
+        backgroundColor: Theme.of(dialogContext)
+            .bottomSheetTheme
+            .backgroundColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [

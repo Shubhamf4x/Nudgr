@@ -35,6 +35,12 @@ class MainActivity : FlutterActivity() {
                         sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null ||
                         sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null)
                 }
+                "activityPermissionBlocked" -> {
+                    result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        getPreferences(MODE_PRIVATE).getBoolean("activityDenied", false) &&
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED &&
+                        !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.ACTIVITY_RECOGNITION))
+                }
                 "requestActivityPermission" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) {
@@ -99,6 +105,9 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 1001) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (grantResults.isNotEmpty()) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("activityDenied", !granted).apply()
+            }
             permissionResult?.success(granted)
             permissionResult = null
         }

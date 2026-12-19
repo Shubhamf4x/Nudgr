@@ -1,3 +1,5 @@
+import '../../core/theme/glass.dart';
+
 import 'dart:math';
 
 import '../tasks/task_schedule.dart';
@@ -192,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget _buildProfileAndStats() {
     final provider = context.read<HomeProvider>();
     final scheme = Theme.of(context).colorScheme;
-    return Card(
+    return AppCard(
       margin: const EdgeInsets.symmetric(horizontal: 22),
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -288,19 +290,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final maxValue = data.isNotEmpty ? data.reduce(max) : 1.0;
     final displayMax = maxValue > 0 ? maxValue : 1.0;
 
-    return Container(
+    return AppCard(
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardTheme.color,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Column(
         children: [
           SizedBox(
@@ -391,19 +383,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return dayNames[day.weekday - 1];
     });
 
-    return Container(
+    return AppCard(
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardTheme.color,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Column(
         children: [
           SizedBox(
@@ -457,19 +439,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildEmptyState(String message, IconData icon) {
-    return Container(
+    return AppCard(
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardTheme.color,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: SizedBox(
         height: 80,
         child: Center(

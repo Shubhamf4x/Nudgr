@@ -1,3 +1,4 @@
+import '../../core/theme/glass.dart';
 import '../../core/theme/app_text_styles.dart';
 
 import 'package:flutter/material.dart';
@@ -46,12 +47,9 @@ class TaskCard extends StatelessWidget {
         onLongPress: onDelete != null
             ? () => _showDeleteDialog(context, onDelete!)
             : null,
-        child: Container(
+        child: AppCard(
+          margin: EdgeInsets.zero,
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardTheme.color,
-            borderRadius: BorderRadius.circular(20),
-          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -214,7 +212,7 @@ class TaskCard extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(context).cardTheme.color,
+        backgroundColor: Theme.of(context).bottomSheetTheme.backgroundColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Delete Task',

@@ -1,3 +1,5 @@
+import '../../core/theme/glass.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -65,7 +67,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _pickImage() async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: Theme.of(context).cardTheme.color,
+      backgroundColor: Theme.of(context).bottomSheetTheme.backgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -592,9 +594,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildMenuItemCard(BuildContext context, _MenuItem item) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: Theme.of(context).cardTheme.color,
-        borderRadius: BorderRadius.circular(21),
+      child: AppCard(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           borderRadius: BorderRadius.circular(21),
           onTap: item.onTap,
@@ -726,7 +728,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Theme.of(context).cardTheme.color,
+        backgroundColor: Theme.of(context).bottomSheetTheme.backgroundColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
@@ -864,7 +866,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final confirmed = await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
-              backgroundColor: Theme.of(context).cardTheme.color,
+              backgroundColor: Theme.of(context)
+                  .bottomSheetTheme
+                  .backgroundColor,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(21),
               ),

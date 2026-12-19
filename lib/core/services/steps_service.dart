@@ -37,6 +37,9 @@ class StepsService {
     }
   }
 
+  Future<bool> activityPermissionBlocked() async =>
+      await _channel.invokeMethod<bool>('activityPermissionBlocked') ?? false;
+
   Future<bool> requestActivityPermission() async {
     try {
       final result = await _channel.invokeMethod<bool>(
@@ -146,14 +149,6 @@ class StepsService {
   }
 
   int getForegroundCounter() => _prefs?.getInt('step_fg_last_counter') ?? -1;
-
-  bool get foregroundTrackingStopped =>
-      _prefs?.get('step_fg_stopped') == true ||
-      _prefs?.get('step_fg_stopped') == 1;
-
-  Future<void> setForegroundTrackingStopped(bool stopped) async {
-    await _prefs?.setBool('step_fg_stopped', stopped);
-  }
 
   Future<void> sendNotification(String title, String body) async {
     try {

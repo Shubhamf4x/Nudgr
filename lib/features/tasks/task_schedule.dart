@@ -1,3 +1,5 @@
+import '../../core/theme/glass.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -125,7 +127,7 @@ class ScheduleCard extends StatelessWidget {
             : DateFormat.MMMd().format(scheduledTime(task)),
       time == null ? 'All day' : TimeOfDay.fromDateTime(time).format(context),
     ].join('  /  ');
-    return Card(
+    return AppCard(
       margin: const EdgeInsets.only(top: 9),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

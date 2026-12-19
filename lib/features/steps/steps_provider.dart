@@ -10,7 +10,6 @@ import '../../core/services/sync_service.dart';
 class StepsState {
   final int todaySteps;
   final int dailyGoal;
-  final double progress;
   final List<StepDayModel> history;
   final bool isTracking;
   final bool hasPermission;
@@ -21,7 +20,6 @@ class StepsState {
   const StepsState({
     this.todaySteps = 0,
     this.dailyGoal = 10000,
-    this.progress = 0.0,
     this.history = const [],
     this.isTracking = false,
     this.hasPermission = false,
@@ -33,7 +31,6 @@ class StepsState {
   StepsState copyWith({
     int? todaySteps,
     int? dailyGoal,
-    double? progress,
     List<StepDayModel>? history,
     bool? isTracking,
     bool? hasPermission,
@@ -43,7 +40,6 @@ class StepsState {
   }) => StepsState(
     todaySteps: todaySteps ?? this.todaySteps,
     dailyGoal: dailyGoal ?? this.dailyGoal,
-    progress: progress ?? this.progress,
     history: history ?? this.history,
     isTracking: isTracking ?? this.isTracking,
     hasPermission: hasPermission ?? this.hasPermission,
@@ -98,8 +94,7 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
     final visible = !sensor || await _stepsService.notificationVisible();
     if (_disposed) return;
     notificationVisible = visible;
-    final enabled =
-        sensor && permission && !_stepsService.foregroundTrackingStopped;
+    final enabled = sensor && permission;
     if (!enabled) _acceptSteps = false;
     final goal = _stepsService.getDailyGoal();
     final native = _stepsService.getForegroundSteps() ?? 0;
@@ -122,7 +117,6 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
       dailyGoal: goal,
       todaySteps: steps,
       history: _stepsService.getStepHistory(),
-      progress: (steps / goal).clamp(0.0, 1.0),
       isLoading: false,
       goalNotificationShown: _stepsService.hasGoalNotificationBeenSentToday(),
     );
@@ -133,16 +127,20 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> requestPermission() async {
-    final granted = await _stepsService.requestActivityPermission();
+  Future<bool>? _prompt;
+  Future<bool> requestAccess() =>
+      _prompt ??= _requestAccess().whenComplete(() => _prompt = null);
+
+  Future<bool> _requestAccess() async {
+    if (_disposed || !_state.hasSensor || _state.hasPermission) return false;
+    if (await _stepsService.activityPermissionBlocked()) return true;
     if (_disposed) return false;
-    if (granted) {
-      await Permission.notification.request();
-    } else if (await Permission.activityRecognition.isPermanentlyDenied) {
-      await openAppSettings();
+    final granted = await _stepsService.requestActivityPermission();
+    if (granted && !_disposed) {
+      await _pendingRefresh;
+      if (!_disposed && !_state.hasPermission) await initialize();
     }
-    if (!_disposed) await initialize();
-    return granted;
+    return false;
   }
 
   Future<void> enableNotification() async {
@@ -171,25 +169,10 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> pauseTracking() async {
-    _unavailable();
-    await _stepsService.setForegroundTrackingStopped(true);
-    await _stepsService.stopForegroundTracking();
-  }
-
-  Future<void> resumeTracking() async {
-    if (!_state.hasSensor || !_state.hasPermission || _acceptSteps) return;
-    await _stepsService.setForegroundTrackingStopped(false);
-    if (!_disposed) await _startTracking();
-  }
-
   Future<void> updateDailyGoal(int goal) async {
     await _stepsService.setDailyGoal(goal);
     if (_disposed) return;
-    _state = _state.copyWith(
-      dailyGoal: goal,
-      progress: (_state.todaySteps / goal).clamp(0.0, 1.0),
-    );
+    _state = _state.copyWith(dailyGoal: goal);
     notifyListeners();
     if (_acceptSteps) await _startTracking();
   }
@@ -217,16 +200,11 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     todaySteps = current!.stepCount;
-    final progress = _state.dailyGoal > 0
-        ? (todaySteps / _state.dailyGoal).clamp(0.0, 1.0)
-        : 0.0;
-
     _state = _state.copyWith(
       todaySteps: todaySteps,
       history: _stepsService.getStepHistory(),
       isTracking: true,
       goalNotificationShown: _stepsService.hasGoalNotificationBeenSentToday(),
-      progress: progress,
     );
     notifyListeners();
 

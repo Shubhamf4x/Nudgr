@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:nudgr/features/steps/step_streak.dart';
+import 'package:nudgr/features/steps/steps_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudgr/core/services/steps_service.dart';
 import 'package:nudgr/features/steps/steps_provider.dart';
@@ -52,12 +55,7 @@ void main() {
       expect(provider.state.isTracking, isTrue);
       expect(provider.state.todaySteps, 432);
       expect(StepsService.getInstance().getTodayRecord()?.stepCount, 432);
-      await provider.pauseTracking();
-      await reading(433, 80433);
-      expect(provider.state.todaySteps, 432);
       await provider.initialize();
-      expect(starts.length, 1);
-      await provider.resumeTracking();
       expect(starts.last.arguments['steps'], 432);
       await reading(433, 80901);
       expect(provider.state.todaySteps, 433);
@@ -76,4 +74,86 @@ void main() {
       expect(provider.state.todaySteps, 481);
     },
   );
+
+  test('streak counts consecutive dates through today, with grace until the first step', () {
+    final today = DateTime(2027, 1, 1);
+    final days = {'2026-12-28', '2026-12-30', '2026-12-31'};
+    expect(streakAt(days, today, today), 2);
+    expect(streakAt(days, DateTime(2026, 12, 29), today), 0);
+    expect(streakAt(days, DateTime(2026, 12, 30), today), 1);
+    days.add('2027-01-01');
+    expect(streakAt(days, today, today), 3);
+    expect(streakAt(days, DateTime(2027, 1, 3), DateTime(2027, 1, 3)), 0);
+  });
+  for (final blocked in [false, true]) {
+    testWidgets(
+      'Steps requests once per denied visit, respects settings and starts on approval. Blocked: $blocked',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({'step_fg_stopped': true});
+        await StepsService.getInstance().initialize();
+        var granted = false, canPrompt = true;
+        int requests = 0, starts = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'isSensorAvailable':
+            case 'notificationVisible':
+              return true;
+            case 'isActivityPermissionGranted':
+              return granted;
+            case 'activityPermissionBlocked':
+              return !canPrompt;
+            case 'requestActivityPermission':
+              requests++;
+              granted = requests == 2;
+              return granted;
+            case 'startForegroundTracking':
+              starts++;
+          }
+          return null;
+        });
+        final provider = StepsProvider();
+        addTearDown(() {
+          provider.dispose();
+          messenger.setMockMethodCallHandler(channel, null);
+        });
+        await provider.initialize();
+        expect(requests, 0);
+        Future<void> visit() async {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            ChangeNotifierProvider.value(
+              value: provider,
+              child: const MaterialApp(home: StepsScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await visit();
+        expect(requests, 1);
+        expect(starts, 0);
+        provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(requests, 1);
+        canPrompt = !blocked;
+        await visit();
+        if (blocked) {
+          expect(find.text('Open settings'), findsOneWidget);
+          await tester.tap(find.text('Not now'));
+          await tester.pumpAndSettle();
+          granted = true;
+          provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
+          await tester.pumpAndSettle();
+        }
+        expect(starts, greaterThan(0));
+        await visit();
+        expect(requests, blocked ? 1 : 2);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.text('Pause'), findsNothing);
+        await tester.drag(find.byType(ListView), const Offset(0, -460));
+        await tester.pumpAndSettle();
+        expect(find.text('0-day streak'), findsOneWidget);
+      },
+    );
+  }
 }
