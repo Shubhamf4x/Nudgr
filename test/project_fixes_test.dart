@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:nudgr/core/utils/helpers.dart';
 
 import 'package:nudgr/core/services/profile_photo.dart';
@@ -76,48 +77,76 @@ void main() {
     },
   );
   test(
-    'focus completion starts a timed break and pause keeps its phase',
+    'focus completion waits for manual start, including after a full cycle',
     () async {
       SharedPreferences.setMockInitialValues({});
       await DatabaseService.getInstance().initialize();
       var now = day;
       final focus = FocusProvider(now: () => now)
-        ..setDurations(focusDuration: 1, shortBreak: 2);
+        ..setDurations(focusDuration: 1);
       addTearDown(focus.dispose);
-      focus.start();
-      now = now.add(const Duration(seconds: 65));
-      focus.refresh();
-      expect(focus.state.status, FocusStatus.breakTime);
-      expect(focus.state.remainingSeconds, 115);
-      focus.pause();
-      now = now.add(const Duration(minutes: 2));
-      focus.resume();
-      expect(focus.state.status, FocusStatus.breakTime);
-      now = now.add(const Duration(seconds: 115));
-      focus.refresh();
-      expect(focus.state.status, FocusStatus.idle);
-      expect(focus.state.sessions.length, 1);
+      for (var count = 1; count <= 4; count++) {
+        focus.start();
+        now = now.add(const Duration(seconds: 60));
+        focus.refresh();
+        expect(focus.state.status, FocusStatus.idle);
+        expect(focus.mode, FocusMode.focus);
+        now = now.add(const Duration(minutes: 10));
+        focus.refresh();
+        expect(focus.state.completedSessions, count);
+        expect(focus.state.totalFocusMinutes, count);
+        expect(focus.state.currentSession, count % 4 + 1);
+      }
     },
   );
-  test('long breaks keep their duration across pause and skip', () {
-    final focus = FocusProvider();
+
+  for (final mode in FocusMode.values) {
+    test(
+      'skip keeps ${mode.label} selected and never starts another timer',
+      () {
+        final focus = FocusProvider()..selectMode(mode);
+        addTearDown(focus.dispose);
+        for (final status in [
+          FocusStatus.idle,
+          FocusStatus.running,
+          FocusStatus.paused,
+        ]) {
+          if (status != FocusStatus.idle) focus.start();
+          if (status == FocusStatus.paused) focus.pause();
+          focus.skip();
+          expect(focus.mode, mode);
+          expect(focus.state.status, FocusStatus.idle);
+          expect(focus.state.currentSession, 1);
+          expect(focus.state.sessions, isEmpty);
+        }
+      },
+    );
+  }
+
+  test('breaks pause, resume and finish in the selected mode', () {
+    var now = day;
+    final focus = FocusProvider(now: () => now);
     addTearDown(focus.dispose);
-    focus.selectMode(FocusMode.longBreak);
-    focus.setDurations(longBreak: 18);
-    focus.start();
-    expect(focus.state.remainingSeconds, 1080);
-    focus.pause();
-    focus.selectMode(FocusMode.shortBreak);
-    expect(focus.mode, FocusMode.longBreak);
-    focus.resume();
-    focus.skip();
-    expect(focus.mode, FocusMode.focus);
-    expect(focus.state.sessions, isEmpty);
-    expect(focus.state.currentSession, 1);
+    for (final mode in [FocusMode.shortBreak, FocusMode.longBreak]) {
+      focus.selectMode(mode);
+      focus.start();
+      focus.pause();
+      now = now.add(const Duration(minutes: 20));
+      focus.resume();
+      expect(focus.state.status, FocusStatus.breakTime);
+      now = now.add(Duration(minutes: focus.minutes));
+      focus.refresh();
+      expect(focus.mode, mode);
+      expect(focus.state.status, FocusStatus.idle);
+      expect(focus.state.sessions, isEmpty);
+    }
   });
 
   test('timer keeps the full minute count beyond an hour', () {
-    expect(Helpers.formatTimer(const Duration(minutes: 90, seconds: 7)), '90:07');
+    expect(
+      Helpers.formatTimer(const Duration(minutes: 90, seconds: 7)),
+      '90:07',
+    );
   });
 
   test('recurring due alert moves to the next calendar day', () {

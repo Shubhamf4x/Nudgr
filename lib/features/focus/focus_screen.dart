@@ -97,7 +97,7 @@ class _FocusScreenState extends State<FocusScreen> {
       textStyle: Theme.of(context).textTheme.labelLarge!
           .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
     );
-    Widget action(String label, IconData icon, VoidCallback onPressed) {
+    Widget action(String label, IconData icon, VoidCallback? onPressed) {
       return Expanded(
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -444,7 +444,11 @@ class _FocusScreenState extends State<FocusScreen> {
                           ),
                         ),
                       ),
-                      action('Skip', Icons.skip_next_outlined, timer.skip),
+                      action(
+                        'Skip',
+                        Icons.skip_next_outlined,
+                        idle ? null : timer.skip,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 36),
