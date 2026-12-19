@@ -33,7 +33,6 @@ void main() {
     (320.0, 2.0, AppTheme.lightTheme),
     (430.0, 1.0, AppTheme.darkTheme),
     (360.0, 1.3, AppTheme.blueTheme),
-    (390.0, 1.0, AppTheme.purpleTheme),
     (375.0, 1.1, AppTheme.glassTheme),
   ]) {
     testWidgets('Bricolage layouts at width $width and text scale $scale', (

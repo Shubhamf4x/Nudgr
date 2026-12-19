@@ -1,3 +1,4 @@
+import '../../core/theme/glass.dart';
 import '../../core/theme/app_text_styles.dart';
 
 import 'package:flutter/material.dart';
@@ -109,12 +110,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-        Container(
+        AppCard(
           margin: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardTheme.color,
-            borderRadius: BorderRadius.circular(22),
-          ),
           child: Column(children: children),
         ),
       ],
@@ -164,7 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).cardTheme.color,
+      backgroundColor: Theme.of(context).bottomSheetTheme.backgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -257,7 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(context).cardTheme.color,
+        backgroundColor: Theme.of(context).bottomSheetTheme.backgroundColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text(
           'Change Password',

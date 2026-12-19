@@ -1,3 +1,4 @@
+import '../../core/theme/glass.dart';
 import '../models/note_text.dart';
 import '../../core/theme/app_text_styles.dart';
 
@@ -25,14 +26,9 @@ class NoteCard extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: AppCard(
+        margin: EdgeInsets.zero,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color:
-              Theme.of(context).cardTheme.color ??
-              Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(20),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

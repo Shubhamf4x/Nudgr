@@ -10,7 +10,7 @@ import 'package:nudgr/shared/providers/theme_provider.dart';
 
 void main() {
   test('retired presets use Light', () {
-    for (final previous in ['lime', 'peach']) {
+    for (final previous in ['lime', 'peach', 'purple']) {
       expect(AppThemeType.fromPreference(previous), AppThemeType.light);
     }
   });
@@ -91,7 +91,7 @@ void main() {
       );
       expect(find.text('Light'), findsOneWidget);
       expect(find.text('Dark'), findsOneWidget);
-      expect(AppThemeType.values.length, 5);
+      expect(AppThemeType.values.length, 4);
       await tester.tap(find.text('Dark'));
       await tester.pumpAndSettle();
       expect(
@@ -102,11 +102,7 @@ void main() {
       expect(ThemeProvider(prefs, null).themeType, AppThemeType.light);
       expect(ThemeProvider(prefs, 'second').themeType, AppThemeType.light);
       expect(restored.themeType, AppThemeType.dark);
-      for (final pastel in [
-        AppThemeType.blue,
-        AppThemeType.purple,
-        AppThemeType.glass,
-      ]) {
+      for (final pastel in [AppThemeType.blue, AppThemeType.glass]) {
         await tester.scrollUntilVisible(find.text(pastel.label), 160);
         await tester.tap(find.text(pastel.label));
         await tester.pumpAndSettle();

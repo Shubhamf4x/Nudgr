@@ -304,7 +304,7 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay> {
                         Colors.transparent
                     ? BackdropFilter(
                         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(color: const Color(0x40445978)),
+                        child: Container(color: const Color(0x66080b0c)),
                       )
                     : Container(color: Colors.black45),
               ),

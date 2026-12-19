@@ -1,3 +1,5 @@
+import 'glass.dart';
+
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
@@ -16,31 +18,8 @@ class AppTheme {
     pastel: const Color(0xfff8f0e3),
     brand: const Color(0xff005487),
   );
-  static final purpleTheme = _build(
-    false,
-    pastel: const Color(0xfff2effa),
-    brand: const Color(0xff65518e),
-  );
-  static final glassTheme = _build(
-    false,
-    pastel: const Color(0xffdce6fa),
-    brand: const Color(0xff35486d),
-    glass: true,
-  );
-  static const glassBackground = BoxDecoration(
-    gradient: LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [
-        Color(0xffbddffa),
-        Color(0xffe0dbfb),
-        Color(0xfff9e1ea),
-        Color(0xffc5e6f8),
-      ],
-      stops: [0, .38, .68, 1],
-    ),
-  );
-
+  static final glassTheme = _build(true, glass: true);
+  static const glassBackground = GlassBackground();
   static ThemeData _build(
     bool dark, {
     Color? pastel,
@@ -48,13 +27,14 @@ class AppTheme {
     bool glass = false,
   }) {
     final brightness = dark ? Brightness.dark : Brightness.light;
-    final canvas =
-        pastel ?? (dark ? const Color(0xff0b0b0c) : const Color(0xfff3f3f5));
+    final canvas = glass
+        ? const Color(0xff22292c)
+        : pastel ?? (dark ? const Color(0xff0b0b0c) : const Color(0xfff3f3f5));
     Color tone(Color light, Color night, Color tinted) =>
         pastel != null ? tinted : (dark ? night : light);
     const black = Color(0xff161616);
     final panel = glass
-        ? const Color(0x99ffffff)
+        ? const Color(0x15ffffff)
         : tone(
             Colors.white,
             const Color(0xff1b1b1e),
@@ -65,16 +45,20 @@ class AppTheme {
       const Color(0xfff7f7f8),
       Color.lerp(brand, black, .26)!,
     );
-    final muted = tone(
-      const Color(0xff595959),
-      const Color(0xffbdbdc2),
-      const Color(0xff383838),
-    );
-    final edge = tone(
-      const Color(0xffe8e8eb),
-      const Color(0xff404043),
-      Color.lerp(canvas, black, .18)!,
-    );
+    final muted = glass
+        ? const Color(0xffc7cfd3)
+        : tone(
+            const Color(0xff595959),
+            const Color(0xffbdbdc2),
+            const Color(0xff383838),
+          );
+    final edge = glass
+        ? const Color(0x40ffffff)
+        : tone(
+            const Color(0xffe8e8eb),
+            const Color(0xff404043),
+            Color.lerp(canvas, black, .18)!,
+          );
     final accent = brand ?? tone(black, const Color(0xfff5f5f6), black);
     final scheme =
         ColorScheme.fromSeed(
@@ -98,16 +82,20 @@ class AppTheme {
           onSurfaceVariant: muted,
           outlineVariant: edge,
           surfaceContainerLow: panel,
-          surfaceContainerHighest: tone(
-            const Color(0xffeeeeee),
-            const Color(0xff323235),
-            glass ? const Color(0x99ffffff) : Color.lerp(canvas, accent, .08)!,
-          ),
-          primaryContainer: tone(
-            const Color(0xffededed),
-            const Color(0xff39393c),
-            Color.lerp(canvas, accent, .15)!,
-          ),
+          surfaceContainerHighest: glass
+              ? const Color(0x21ffffff)
+              : tone(
+                  const Color(0xffeeeeee),
+                  const Color(0xff323235),
+                  Color.lerp(canvas, accent, .08)!,
+                ),
+          primaryContainer: glass
+              ? const Color(0x30ffffff)
+              : tone(
+                  const Color(0xffededed),
+                  const Color(0xff39393c),
+                  Color.lerp(canvas, accent, .15)!,
+                ),
           onPrimaryContainer: tone(
             const Color(0xff161616),
             const Color(0xfff5f5f6),
@@ -117,12 +105,12 @@ class AppTheme {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(24),
       side: glass
-          ? const BorderSide(color: Color(0xafffffff))
+          ? const BorderSide(color: Color(0x42ffffff))
           : BorderSide.none,
     );
     final field = OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
-      borderSide: BorderSide.none,
+      borderSide: glass ? BorderSide(color: edge) : BorderSide.none,
     );
     return ThemeData(
       useMaterial3: true,
@@ -136,7 +124,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: panel,
         surfaceTintColor: Colors.transparent,
-        elevation: 1,
+        elevation: glass ? 0 : 1,
         shadowColor: Colors.black.withValues(alpha: dark ? .15 : .055),
         shape: shape,
       ),
@@ -186,7 +174,9 @@ class AppTheme {
       dividerTheme: DividerThemeData(color: edge, thickness: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHighest.withValues(alpha: .68),
+        fillColor: glass
+            ? const Color(0x18ffffff)
+            : scheme.surfaceContainerHighest.withValues(alpha: .68),
         hintStyle: TextStyle(color: muted),
         border: field,
         enabledBorder: field,

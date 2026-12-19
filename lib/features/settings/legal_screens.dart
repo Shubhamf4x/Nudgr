@@ -45,7 +45,7 @@ const List<(String, List<String>)> _privacySections = [
   (
     'Permissions',
     [
-      'Physical activity access lets Nudgr count steps in the background, including while your screen is locked. Pause tracking in Steps. Notifications show progress and reminders.',
+      'Physical activity access lets Nudgr count steps in the background, including while your screen is locked. Tracking starts automatically once you grant access. You can revoke access in Android settings. Notifications show progress and reminders.',
       'Camera and photo access let you choose a profile picture. Manage permissions in Android settings.',
     ],
   ),

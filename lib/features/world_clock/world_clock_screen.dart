@@ -1,3 +1,5 @@
+import '../../core/theme/glass.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -181,7 +183,7 @@ class _WorldClockScreenState extends State<WorldClockScreen>
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Card(
+                      AppCard(
                         color: colors.primary,
                         margin: EdgeInsets.zero,
                         child: Padding(
@@ -236,7 +238,7 @@ class _WorldClockScreenState extends State<WorldClockScreen>
                     alignment: Alignment.centerRight,
                     child: Icon(Icons.delete_outline, color: colors.error),
                   ),
-                  child: Card(
+                  child: AppCard(
                     margin: const EdgeInsets.only(top: 9),
                     child: Padding(
                       padding: const EdgeInsets.all(17),

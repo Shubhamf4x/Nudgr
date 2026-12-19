@@ -10,7 +10,6 @@ enum AppThemeType {
   light('Light'),
   dark('Dark'),
   blue('Blue'),
-  purple('Purple'),
   glass('Glass');
 
   final String label;
@@ -20,7 +19,6 @@ enum AppThemeType {
     light => AppTheme.lightTheme,
     dark => AppTheme.darkTheme,
     blue => AppTheme.blueTheme,
-    purple => AppTheme.purpleTheme,
     glass => AppTheme.glassTheme,
   };
 

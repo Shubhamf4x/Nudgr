@@ -83,12 +83,6 @@ class StepTrackingService : Service(), SensorEventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP || prefs().all[PREF_STOPPED] == true) {
-            prefs().edit().putBoolean(PREF_STOPPED, true).apply()
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
         val today = dayFormat.format(Date())
         val saved = prefs().all
         val sameDay = saved[PREF_DATE] == today
@@ -240,7 +234,6 @@ class StepTrackingService : Service(), SensorEventListener {
     companion object {
         const val CHANNEL_ID = "step_tracking"
         const val NOTIFICATION_ID = 4242
-        const val ACTION_STOP = "com.nudgr.nudgr.STOP_STEP_TRACKING"
         const val PREF_LAST = "flutter.step_fg_last_counter"
         const val PREF_GOAL = "flutter.step_fg_goal"
         const val EXTRA_GOAL = "goal"
@@ -248,7 +241,6 @@ class StepTrackingService : Service(), SensorEventListener {
         const val PREF_STEPS = "flutter.step_fg_steps"
         const val PREF_BOOT = "flutter.step_fg_boot"
         const val PREF_DATE = "flutter.step_fg_date"
-        const val PREF_STOPPED = "flutter.step_fg_stopped"
 
 
     }

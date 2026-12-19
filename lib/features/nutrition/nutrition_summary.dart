@@ -1,3 +1,5 @@
+import '../../core/theme/glass.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/services/database_service.dart';
@@ -102,7 +104,7 @@ class _NutritionSummaryState extends State<NutritionSummary> {
       ('Fat', total((e) => e.fat), const Color(0xffcd5843)),
       ('Protein', total((e) => e.protein), const Color(0xff6864b2)),
     ];
-    return Card(
+    return AppCard(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),

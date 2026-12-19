@@ -1,3 +1,5 @@
+import '../../core/theme/glass.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/services/database_service.dart';
@@ -70,7 +72,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 const SizedBox(height: 18),
                 Text(meal.label, style: theme.textTheme.titleSmall),
                 for (final e in entries.where((e) => e.meal == meal))
-                  Card(
+                  AppCard(
                     margin: const EdgeInsets.only(top: 8),
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(

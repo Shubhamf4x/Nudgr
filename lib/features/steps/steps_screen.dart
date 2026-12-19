@@ -1,8 +1,13 @@
+import '../../core/theme/glass.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import 'step_streak.dart';
 
 import '../nutrition/diary_calendar.dart';
 import 'steps_provider.dart';
@@ -19,9 +24,41 @@ class _StepsScreenState extends State<StepsScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<StepsProvider>().initialize();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final provider = context.read<StepsProvider>();
+      await provider.initialize();
+      if (mounted &&
+          TickerMode.valuesOf(context).enabled &&
+          ModalRoute.isCurrentOf(context) == true) {
+        await _ask();
+      }
     });
+  }
+
+  Future<void> _ask() async {
+    final blocked = await context.read<StepsProvider>().requestAccess();
+    if (!blocked || !mounted) return;
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Allow step counting?'),
+        content: const Text(
+          'To count steps while your phone is locked, allow Physical activity in Android app permissions.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Open settings'),
+          ),
+        ],
+      ),
+    );
+    if (open == true && mounted) await openAppSettings();
   }
 
   @override
@@ -57,6 +94,7 @@ class _StepsScreenState extends State<StepsScreen> {
     final fmt = NumberFormat.decimalPattern();
     final previous = state.history.where((r) => r.stepCount > 0).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
+    final loggedDays = previous.map((r) => r.date).toSet();
     final small = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
     );
@@ -76,7 +114,7 @@ class _StepsScreenState extends State<StepsScreen> {
         ),
       ],
     );
-    Widget panel(Widget child) => Card(
+    Widget panel(Widget child) => AppCard(
       margin: EdgeInsets.zero,
       child: Padding(padding: const EdgeInsets.all(16), child: child),
     );
@@ -173,7 +211,7 @@ class _StepsScreenState extends State<StepsScreen> {
               children: [
                 DiaryCalendar(
                   selected: day,
-                  loggedDays: previous.map((r) => r.date).toSet(),
+                  loggedDays: loggedDays,
                   onChanged: select,
                   logLabel: 'steps recorded',
                 ),
@@ -250,16 +288,7 @@ class _StepsScreenState extends State<StepsScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  '${(steps * 100 / goal).round()}% of ${fmt.format(goal)} steps',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 7),
-                LinearProgressIndicator(
-                  value: (steps / goal).clamp(0, 1),
-                  borderRadius: BorderRadius.circular(6),
-                  minHeight: 7,
-                ),
+                StepStreak(day: day, loggedDays: loggedDays),
                 const SizedBox(height: 10),
                 Text(
                   'Distance and calories are estimates. Active minutes count minutes with recorded steps.',
@@ -272,22 +301,10 @@ class _StepsScreenState extends State<StepsScreen> {
                   const Text('Step sensor unavailable on this device.')
                 else if (!state.hasPermission)
                   FilledButton(
-                    onPressed: provider.requestPermission,
+                    onPressed: _ask,
                     child: const Text('Allow activity tracking'),
                   )
                 else ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      state.isTracking ? 'Tracking active' : 'Tracking paused',
-                    ),
-                    trailing: TextButton(
-                      onPressed: state.isTracking
-                          ? provider.pauseTracking
-                          : provider.resumeTracking,
-                      child: Text(state.isTracking ? 'Pause' : 'Resume'),
-                    ),
-                  ),
                   if (!provider.notificationVisible)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -302,7 +319,7 @@ class _StepsScreenState extends State<StepsScreen> {
                   const SizedBox(height: 14),
                   Text('Step history', style: theme.textTheme.titleLarge),
                   for (final r in previous.take(7))
-                    Card(
+                    AppCard(
                       margin: const EdgeInsets.only(top: 8),
                       child: ListTile(
                         onTap: () {
