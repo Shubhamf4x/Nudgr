@@ -8,7 +8,7 @@ import '../core/services/database_service.dart';
 import 'home/home_provider.dart';
 import 'notes/notes_provider.dart';
 import 'focus/focus_provider.dart';
-import 'calendar/calendar_provider.dart';
+import 'steps/steps_provider.dart';
 
 import 'dart:io';
 
@@ -56,11 +56,22 @@ class _MainShellState extends State<MainShell> {
       home.loadData(home.state.userName);
       context.read<TasksProvider>().loadData();
       context.read<NotesProvider>().loadData();
-      context.read<CalendarProvider>().loadData();
       context.read<FocusProvider>().loadData();
+      context.read<StepsProvider>().initialize();
     });
     _screens = [
-      const HomeScreen(key: PageStorageKey('home')),
+      HomeScreen(
+        key: const PageStorageKey('home'),
+        onTasks: () {
+          context.read<TasksProvider>().updateFilter(
+            clearCategory: true,
+            clearPriority: true,
+            showCompleted: true,
+            searchQuery: '',
+          );
+          setState(() => _currentIndex = 1);
+        },
+      ),
       const TasksScreen(key: PageStorageKey('tasks')),
       const SizedBox.shrink(),
       const NutritionScreen(key: PageStorageKey('nutrition')),

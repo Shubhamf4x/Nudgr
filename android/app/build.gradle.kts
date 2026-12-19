@@ -68,6 +68,7 @@ kotlin {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("com.github.Yalantis:ucrop:2.2.11")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

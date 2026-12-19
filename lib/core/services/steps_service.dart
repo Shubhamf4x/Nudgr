@@ -59,11 +59,20 @@ class StepsService {
     }
   }
 
-  void listen(void Function(int, int) update, void Function() unavailable) {
+  void listen(
+    void Function(int, int, String, int?, List<int>) update,
+    void Function() unavailable,
+  ) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onDailySteps') {
-        final values = (call.arguments as List).cast<int>();
-        update(values[0], values[1]);
+        final values = call.arguments as List;
+        update(
+          values[0] as int,
+          values[1] as int,
+          values.length > 2 ? values[2] as String : _todayKey(),
+          values.length > 3 ? values[3] as int : null,
+          values.length > 4 ? (values[4] as List).cast<int>() : const [],
+        );
       } else if (call.method == 'trackingUnavailable') {
         unavailable();
       }
@@ -73,8 +82,40 @@ class StepsService {
   void stopListening() => _channel.setMethodCallHandler(null);
 
   Future<void> refresh() async {
-    await _prefs?.reload();
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.reload();
     invalidateToday();
+    final history = {for (final day in getStepHistory()) day.date: day};
+    final imported = <String>[];
+    for (final key in prefs.getKeys().where((k) => k.startsWith('step_day_'))) {
+      final date = key.substring('step_day_'.length);
+      final fields = prefs
+          .getString(key)
+          ?.split(',')
+          .map(int.tryParse)
+          .toList();
+      if (fields == null || fields.length != 27 || fields.contains(null)) {
+        continue;
+      }
+      final previous = history[date];
+      if (previous == null || fields.first! >= previous.stepCount) {
+        history[date] = StepDayModel(
+          date: date,
+          stepCount: fields.first!,
+          activeMinutes: fields[1],
+          hourly: fields.skip(3).cast<int>().toList(),
+          lastUpdated: DateTime.now(),
+        );
+      }
+      imported.add(key);
+    }
+    if (imported.isNotEmpty) {
+      await _saveStepHistory(history.values.toList());
+      for (final key in imported) {
+        if (key != 'step_day_${_todayKey()}') await prefs.remove(key);
+      }
+    }
   }
 
   Future<bool> notificationVisible() async =>
@@ -128,14 +169,20 @@ class StepsService {
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
+  String? _historyJson;
+  List<StepDayModel> _history = const [];
+
   List<StepDayModel> getStepHistory() {
     final jsonString = _prefs?.getString('step_history');
     if (jsonString == null || jsonString.isEmpty) return [];
+    if (jsonString == _historyJson) return List.of(_history);
     try {
       final jsonList = jsonDecode(jsonString) as List<dynamic>;
-      return jsonList
+      _history = jsonList
           .map((e) => StepDayModel.fromJson(e as Map<String, dynamic>))
           .toList();
+      _historyJson = jsonString;
+      return List.of(_history);
     } catch (_) {
       return [];
     }
@@ -143,7 +190,10 @@ class StepsService {
 
   Future<void> _saveStepHistory(List<StepDayModel> history) async {
     final jsonList = history.map((e) => e.toJson()).toList();
-    await _prefs!.setString('step_history', jsonEncode(jsonList));
+    final encoded = jsonEncode(jsonList);
+    _history = List.of(history);
+    _historyJson = encoded;
+    await _prefs!.setString('step_history', encoded);
   }
 
   StepDayModel? getTodayRecord() {
@@ -163,18 +213,25 @@ class StepsService {
     required int stepCount,
     required int sensorBaseline,
     required int lastSensorValue,
+    String? date,
+    int? activeMinutes,
+    List<int> hourly = const [],
   }) async {
-    final todayKey = _todayKey();
+    final todayKey = date ?? _todayKey();
+    final history = getStepHistory();
+    final index = history.indexWhere((r) => r.date == todayKey);
+    final previous = index < 0 ? null : history[index];
+    if (previous != null && previous.stepCount > stepCount) return;
     final record = StepDayModel(
       date: todayKey,
+      activeMinutes: activeMinutes ?? previous?.activeMinutes,
+      hourly: hourly.isEmpty ? previous?.hourly ?? const [] : hourly,
       stepCount: stepCount,
       sensorBaseline: sensorBaseline,
       lastSensorValue: lastSensorValue,
       lastUpdated: DateTime.now(),
     );
 
-    final history = getStepHistory();
-    final index = history.indexWhere((r) => r.date == todayKey);
     if (index >= 0) {
       history[index] = record;
     } else {
@@ -192,7 +249,7 @@ class StepsService {
     if (index >= 0) {
       final local = history[index];
       if (local.stepCount >= stepCount) return;
-      history[index] = StepDayModel(
+      history[index] = local.copyWith(
         date: date,
         stepCount: stepCount,
         sensorBaseline: local.sensorBaseline,
@@ -217,6 +274,8 @@ class StepsService {
   }
 
   Future<void> clearStepHistory() async {
+    _historyJson = null;
+    _history = const [];
     await _prefs?.remove('step_history');
     await _prefs?.remove('step_goal_notification_date');
     _todayCache = null;

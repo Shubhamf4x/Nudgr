@@ -59,6 +59,8 @@ class StepsProvider extends ChangeNotifier {
   StepsState _state = const StepsState();
   DateTime _lastCloudSync = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastSyncedSteps = -1;
+  String? _lastDay;
+  Timer? _flush;
 
   StepsState get state => _state;
 
@@ -69,6 +71,7 @@ class StepsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _flush?.cancel();
     _disposed = true;
     _stepsService.stopListening();
     super.dispose();
@@ -112,7 +115,7 @@ class StepsProvider extends ChangeNotifier {
     if (sensor &&
         permission &&
         !_stepsService.foregroundTrackingStopped &&
-        !_acceptSteps) {
+        (!_acceptSteps || local > native)) {
       await _startTracking();
     }
   }
@@ -178,13 +181,29 @@ class StepsProvider extends ChangeNotifier {
     if (_acceptSteps) await _startTracking();
   }
 
-  void _onStepUpdate(int todaySteps, int sensorValue) {
+  void _onStepUpdate(
+    int todaySteps,
+    int sensorValue,
+    String date,
+    int? activeMinutes,
+    List<int> hourly,
+  ) {
     if (_disposed || !_acceptSteps) return;
     _stepsService.updateTodaySteps(
+      date: date,
+      activeMinutes: activeMinutes,
+      hourly: hourly,
       stepCount: todaySteps,
       sensorBaseline: sensorValue - todaySteps,
       lastSensorValue: sensorValue,
     );
+    final current = _stepsService.getTodayRecord();
+    if (current?.date != date) {
+      _state = _state.copyWith(history: _stepsService.getStepHistory());
+      notifyListeners();
+      return;
+    }
+    todaySteps = current!.stepCount;
     final progress = _state.dailyGoal > 0
         ? (todaySteps / _state.dailyGoal).clamp(0.0, 1.0)
         : 0.0;
@@ -222,8 +241,19 @@ class StepsProvider extends ChangeNotifier {
       final todayKey = _stepsService.getTodayRecord()?.date ?? '';
       if (todayKey.isEmpty) return;
       final now = DateTime.now();
-      if (todaySteps == _lastSyncedSteps) return;
-      if (now.difference(_lastCloudSync) < const Duration(minutes: 1)) return;
+      if (_lastDay == todayKey && todaySteps == _lastSyncedSteps) return;
+      final delay = const Duration(minutes: 1) - now.difference(_lastCloudSync);
+      if (_lastDay == todayKey && delay > Duration.zero) {
+        _flush ??= Timer(delay, () {
+          _flush = null;
+          final record = _stepsService.getTodayRecord();
+          if (!_disposed && record != null) {
+            _syncStepToFirestore(record.stepCount);
+          }
+        });
+        return;
+      }
+      _lastDay = todayKey;
       _lastCloudSync = now;
       _lastSyncedSteps = todaySteps;
       _sync.saveStepDayToFirestore(todayKey, todaySteps);

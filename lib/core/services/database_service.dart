@@ -274,6 +274,7 @@ class DatabaseService {
         'profile_photo_v1',
         'notifications',
         'world_clock_cities',
+        'world_clock_countries',
         'world_clock_24h',
       }.contains(key) ||
       key.startsWith('messages_') ||

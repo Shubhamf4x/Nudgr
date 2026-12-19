@@ -12,7 +12,7 @@ class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
   @override
   Widget build(BuildContext context) =>
-      Theme(data: AppTheme.lightTheme, child: const _LoginForm());
+      Theme(data: AppTheme.accountTheme, child: const _LoginForm());
 }
 
 class _LoginForm extends StatefulWidget {
@@ -62,7 +62,9 @@ class _LoginScreenState extends State<_LoginForm> {
     final success = await authProvider.signInWithGoogle();
     if (!mounted) return;
     setState(() => _isGoogleLoading = false);
-    if (!success && authProvider.error != null && authProvider.error!.isNotEmpty) {
+    if (!success &&
+        authProvider.error != null &&
+        authProvider.error!.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(authProvider.error!),
@@ -186,11 +188,15 @@ class _LoginScreenState extends State<_LoginForm> {
                     minHeight: 52,
                   ),
                   child: ElevatedButton(
-                    onPressed: _isLoading || _isGoogleLoading ? null : _handleLogin,
+                    onPressed: _isLoading || _isGoogleLoading
+                        ? null
+                        : _handleLogin,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Theme.of(context).colorScheme.primary,
                       foregroundColor: Colors.white,
-                      disabledBackgroundColor: Theme.of(context).colorScheme.primary
+                      disabledBackgroundColor: Theme.of(context)
+                          .colorScheme
+                          .primary
                           .withValues(alpha: 0.5),
                       shape: const StadiumBorder(),
                       elevation: 0,
@@ -246,7 +252,9 @@ class _LoginScreenState extends State<_LoginForm> {
                     minHeight: 52,
                   ),
                   child: OutlinedButton(
-                    onPressed: _isGoogleLoading || _isLoading ? null : _handleGoogleSignIn,
+                    onPressed: _isGoogleLoading || _isLoading
+                        ? null
+                        : _handleGoogleSignIn,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Theme.of(context).colorScheme.onSurface,
                       side: BorderSide(

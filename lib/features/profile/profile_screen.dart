@@ -5,9 +5,12 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+
 import 'dart:async';
+
 import '../../core/services/profile_photo.dart';
 import '../../core/services/sync_service.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_text_styles.dart';
@@ -51,7 +54,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not remove the photo. Try again.')));
+          const SnackBar(
+            content: Text('Could not remove the photo. Try again.'),
+          ),
+        );
       }
     }
   }
@@ -152,7 +158,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Couldn’t save the profile photo. Try again.')),
+          const SnackBar(
+            content: Text('Couldn’t save the profile photo. Try again.'),
+          ),
         );
       }
     }
@@ -395,7 +403,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Theme.of(context).cardTheme.color,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(21),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,7 +565,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _MenuItem(
         icon: Icons.settings_rounded,
         title: 'Settings',
-        color: const Color(0xff67718a),
         onTap: () {
           Navigator.push(
             context,
@@ -568,13 +575,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _MenuItem(
         icon: Icons.download_rounded,
         title: 'Check for updates',
-        color: const Color(0xff716580),
         onTap: _checkForUpdates,
       ),
       _MenuItem(
         icon: Icons.help_outline_rounded,
         title: 'About Nudgr',
-        color: const Color(0xff67718a),
         onTap: () => _showAboutNudgr(),
       ),
     ];
@@ -589,9 +594,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: Theme.of(context).cardTheme.color,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(21),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(21),
           onTap: item.onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -601,7 +606,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: item.color.withValues(alpha: 0.15),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     shape: BoxShape.circle,
                   ),
                   child: item.onTap == _checkForUpdates && _isCheckingUpdates
@@ -610,7 +617,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Icon(item.icon, color: item.color, size: 20),
+                      : Icon(
+                          item.icon,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          size: 20,
+                        ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -648,13 +659,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('About Nudgr'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Plan tasks, keep notes and make time for focused work. Track steps and meals alongside your daily schedule.'),
-          if (version != null) ...[const SizedBox(height: 12), Text(version, style: Theme.of(dialog).textTheme.bodySmall)],
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Plan tasks, keep notes and make time for focused work. Track steps and meals alongside your daily schedule.',
+            ),
+            if (version != null) ...[
+              const SizedBox(height: 12),
+              Text(version, style: Theme.of(dialog).textTheme.bodySmall),
+            ],
+          ],
+        ),
         actions: [
-          TextButton(onPressed: () { Navigator.pop(dialog); _checkForUpdates(); }, child: const Text('Check for updates')),
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialog);
+              _checkForUpdates();
+            },
+            child: const Text('Check for updates'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
@@ -712,7 +741,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -843,7 +873,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             builder: (context) => AlertDialog(
               backgroundColor: Theme.of(context).cardTheme.color,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(21),
               ),
               title: Text(
                 'Sign Out',
@@ -900,7 +930,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           side: const BorderSide(color: ColorConstants.error, width: 1.5),
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(21),
           ),
         ),
         child: Text(
@@ -919,13 +949,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 class _MenuItem {
   final IconData icon;
   final String title;
-  final Color color;
   final VoidCallback onTap;
 
   const _MenuItem({
     required this.icon,
     required this.title,
-    required this.color,
     required this.onTap,
   });
 }

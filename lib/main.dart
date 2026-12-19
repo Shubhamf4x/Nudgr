@@ -145,7 +145,7 @@ class _NudgrAppState extends State<NudgrApp> {
           ChangeNotifierProvider(create: (_) => SyncProvider()..startPolling()),
           ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
           ChangeNotifierProvider(create: (_) => HomeProvider()),
-          ChangeNotifierProvider(create: (_) => TasksProvider()),
+          ChangeNotifierProvider(create: (_) => TasksProvider()..loadData()),
           ChangeNotifierProvider(create: (_) => NotesProvider()),
           ChangeNotifierProvider(create: (_) => CalendarProvider()),
           ChangeNotifierProvider(create: (_) => FocusProvider()),

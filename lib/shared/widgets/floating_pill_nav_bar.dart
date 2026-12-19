@@ -146,7 +146,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
           borderRadius: BorderRadius.circular(26),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.12),
+              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.07),
               blurRadius: 16,
               offset: const Offset(0, 4),
             ),
@@ -183,15 +183,15 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: isSelected
-                  ? Theme.of(context).colorScheme.primaryContainer
+                  ? Theme.of(context).colorScheme.primary
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(22),
             ),
             child: Icon(
               _getItemIcon(index),
               size: 22,
               color: isSelected
-                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                  ? Theme.of(context).colorScheme.onPrimary
                   : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
@@ -216,13 +216,8 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: Theme.of(context).cardTheme.color,
+              color: Theme.of(context).colorScheme.primary,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: Theme.of(context).colorScheme.primary
-                    .withValues(alpha: 0.4),
-                width: 2,
-              ),
               boxShadow: [
                 BoxShadow(
                   color: Theme.of(context).colorScheme.primary
@@ -239,7 +234,7 @@ class _FloatingPillNavBarState extends State<FloatingPillNavBar>
               child: Icon(
                 _isFabOpen ? Icons.close_rounded : Icons.add_rounded,
                 size: 22,
-                color: Theme.of(context).colorScheme.primary,
+                color: Theme.of(context).colorScheme.onPrimary,
               ),
             ),
           ),

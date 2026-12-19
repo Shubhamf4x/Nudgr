@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 
 class AppTheme {
   static final lightTheme = _build(false);
+  static final accountTheme = lightTheme.copyWith(
+    scaffoldBackgroundColor: Colors.white,
+  );
   static final darkTheme = _build(true);
 
   static final limeTheme = _build(false, pastel: const Color(0xfff4fcde));
@@ -13,14 +16,15 @@ class AppTheme {
 
   static ThemeData _build(bool dark, {Color? pastel}) {
     final brightness = dark ? Brightness.dark : Brightness.light;
-    final canvas = pastel ?? (dark ? const Color(0xff101011) : Colors.white);
+    final canvas =
+        pastel ?? (dark ? const Color(0xff0b0b0c) : const Color(0xfff3f3f5));
     Color tone(Color light, Color night, Color tinted) =>
         pastel != null ? tinted : (dark ? night : light);
     const black = Color(0xff161616);
     final panel = tone(
       Colors.white,
-      const Color(0xff202022),
-      Color.lerp(canvas, Colors.white, .42)!,
+      const Color(0xff1b1b1e),
+      Color.lerp(canvas, Colors.white, .61)!,
     );
     final ink = tone(black, const Color(0xfff7f7f8), black);
     final muted = tone(
@@ -29,7 +33,7 @@ class AppTheme {
       const Color(0xff383838),
     );
     final edge = tone(
-      const Color(0xffe2e2e2),
+      const Color(0xffe8e8eb),
       const Color(0xff404043),
       Color.lerp(canvas, black, .18)!,
     );
@@ -46,7 +50,7 @@ class AppTheme {
           surfaceTint: tone(Colors.transparent, accent, accent),
           surfaceContainer: tone(
             const Color(0xfff6f6f6),
-            const Color(0xff202022),
+            const Color(0xff1b1b1e),
             panel,
           ),
           onPrimary: dark ? const Color(0xff151516) : Colors.white,
@@ -73,12 +77,11 @@ class AppTheme {
           ),
         );
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: BorderSide(color: edge),
+      borderRadius: BorderRadius.circular(24),
     );
     final field = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: edge),
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide.none,
     );
     return ThemeData(
       useMaterial3: true,
@@ -92,11 +95,44 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: panel,
         surfaceTintColor: Colors.transparent,
-        elevation: 2,
-        shadowColor: Colors.black.withValues(alpha: dark ? .36 : .16),
+        elevation: 1,
+        shadowColor: Colors.black.withValues(alpha: dark ? .15 : .055),
         shape: shape,
       ),
+      textTheme: const TextTheme(
+        titleLarge: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -.55,
+        ),
+        titleMedium: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -.25,
+        ),
+        headlineSmall: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -.65,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(iconColor: ink, shape: shape),
+      checkboxTheme: const CheckboxThemeData(shape: CircleBorder()),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: accent,
+        foregroundColor: scheme.onPrimary,
+        shape: const CircleBorder(),
+        elevation: 1,
+      ),
       appBarTheme: AppBarTheme(
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: AppConstants.fontFamily,
+          fontSize: 24,
+          letterSpacing: -.7,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
         backgroundColor: canvas,
         foregroundColor: ink,
         elevation: 0,
@@ -109,7 +145,7 @@ class AppTheme {
       dividerTheme: DividerThemeData(color: edge, thickness: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: panel,
+        fillColor: scheme.surfaceContainerHighest.withValues(alpha: .68),
         hintStyle: TextStyle(color: muted),
         border: field,
         enabledBorder: field,
@@ -133,7 +169,7 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: panel,
         selectedColor: scheme.primaryContainer,
-        side: BorderSide(color: edge),
+        side: BorderSide.none,
         shape: const StadiumBorder(),
         labelStyle: TextStyle(color: ink),
       ),
