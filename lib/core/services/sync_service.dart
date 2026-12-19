@@ -175,17 +175,28 @@ class SyncService {
     String collection,
     String id,
     Map<String, dynamic>? data,
+  ) => _enqueueRecords(collection, {id}, data);
+
+  Future<void> _enqueueRecords(
+    String collection,
+    Set<String> ids,
+    Map<String, dynamic>? data,
   ) async {
     final uid = _currentUserId;
     if (uid == null || !_cloudEnabled) return;
-    _queue.removeWhere((q) => q.collection == collection && q.documentId == id);
-    _queue.add(
-      SyncQueueItem(
-        id: '${DateTime.now().microsecondsSinceEpoch}',
-        collection: collection,
-        documentId: id,
-        operation: data == null ? SyncOperation.delete : SyncOperation.update,
-        data: data,
+    _queue.removeWhere(
+      (q) => q.collection == collection && ids.contains(q.documentId),
+    );
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    _queue.addAll(
+      ids.map(
+        (id) => SyncQueueItem(
+          id: '$timestamp:$id',
+          collection: collection,
+          documentId: id,
+          operation: data == null ? SyncOperation.delete : SyncOperation.update,
+          data: data,
+        ),
       ),
     );
     await _persist(uid);
@@ -475,7 +486,9 @@ class SyncService {
                 0) {
           return previous;
         }
-        final data = doc.exists ? <String, dynamic>{} : ({...?owner?.toJson()}..remove('preferences'));
+        final data = doc.exists
+            ? <String, dynamic>{}
+            : ({...?owner?.toJson()}..remove('preferences'));
         if (!doc.exists && data.isEmpty) {
           if (avatar == null) return previous;
           throw StateError('Sign in again to restore your Google profile.');
@@ -516,8 +529,8 @@ class SyncService {
       _enqueue('categories', id, null);
   Future<void> saveFocusSessionToFirestore(FocusSessionModel value) =>
       _enqueue('focus_sessions', value.id, value.toJson());
-  Future<void> deleteFocusSessionFromFirestore(String id) =>
-      _enqueue('focus_sessions', id, null);
+  Future<void> deleteFocusSessionsFromFirestore(Set<String> ids) =>
+      _enqueueRecords('focus_sessions', ids, null);
   void dispose() {
     _retry?.cancel();
     _connectivitySubscription?.cancel();

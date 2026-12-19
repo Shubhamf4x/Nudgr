@@ -22,6 +22,42 @@ class _FocusScreenState extends State<FocusScreen> {
     });
   }
 
+  Future<void> _confirmReset(FocusProvider timer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset focus history?'),
+        content: const Text(
+          'This stops the timer and permanently clears all focus sessions, including synced history. Your session count will return to 0/4.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Clear history'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    try {
+      await timer.resetHistory();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not finish resetting focus history.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _editDuration(FocusProvider timer) async {
     final mode = timer.mode;
     double minutes = timer.minutes.toDouble();
@@ -415,7 +451,11 @@ class _FocusScreenState extends State<FocusScreen> {
                   const SizedBox(height: 26),
                   Row(
                     children: [
-                      action('Reset', Icons.restart_alt_rounded, timer.stop),
+                      action(
+                        'Reset',
+                        Icons.restart_alt_rounded,
+                        () => _confirmReset(timer),
+                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: IconButton.filled(

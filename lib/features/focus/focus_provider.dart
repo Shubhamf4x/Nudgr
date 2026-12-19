@@ -22,7 +22,6 @@ class FocusState {
   final FocusStatus status;
   final int totalSeconds;
   final int remainingSeconds;
-  final int currentSession;
   final int totalSessions;
   final int focusDuration;
   final int shortBreak;
@@ -36,7 +35,6 @@ class FocusState {
     this.status = FocusStatus.idle,
     this.totalSeconds = 0,
     this.remainingSeconds = 0,
-    this.currentSession = 1,
     this.totalSessions = AppConstants.defaultSessionsBeforeLongBreak,
     this.focusDuration = AppConstants.defaultFocusDuration,
     this.shortBreak = AppConstants.defaultShortBreak,
@@ -51,7 +49,6 @@ class FocusState {
     FocusStatus? status,
     int? totalSeconds,
     int? remainingSeconds,
-    int? currentSession,
     int? totalSessions,
     int? focusDuration,
     int? shortBreak,
@@ -64,7 +61,6 @@ class FocusState {
     status: status ?? this.status,
     totalSeconds: totalSeconds ?? this.totalSeconds,
     remainingSeconds: remainingSeconds ?? this.remainingSeconds,
-    currentSession: currentSession ?? this.currentSession,
     totalSessions: totalSessions ?? this.totalSessions,
     focusDuration: focusDuration ?? this.focusDuration,
     shortBreak: shortBreak ?? this.shortBreak,
@@ -84,6 +80,11 @@ class FocusState {
 
   int get completedSessions =>
       sessions.where((s) => s.sessionType == 'focus' && s.isCompleted).length;
+
+  int get currentSession {
+    final count = completedSessions;
+    return count == 0 ? 0 : (count - 1) % totalSessions + 1;
+  }
 
   int get todayFocusMinutes {
     final today = DateTime.now();
@@ -129,9 +130,11 @@ class FocusState {
 
 class FocusProvider extends ChangeNotifier {
   final DatabaseService _db = DatabaseService.getInstance();
-  final SyncService _sync = SyncService.getInstance();
+  final SyncService _sync;
   final DateTime Function() _now;
-  FocusProvider({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  FocusProvider({DateTime Function()? now, SyncService? sync})
+    : _now = now ?? DateTime.now,
+      _sync = sync ?? SyncService.getInstance();
   Timer? _timer;
   FocusState _state = const FocusState();
 
@@ -198,9 +201,6 @@ class FocusProvider extends ChangeNotifier {
       _state = _state.copyWith(remainingSeconds: 0);
       if (!isBreak) {
         _saveSession(actualMinutes: _state.totalSeconds ~/ 60, completed: true);
-        _state = _state.copyWith(
-          currentSession: _state.currentSession % _state.totalSessions + 1,
-        );
       }
       _idle();
     } else {
@@ -223,19 +223,30 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void stop() => _endEarly(resetMode: true);
-
-  void skip() {
-    if (_state.status != FocusStatus.idle) _endEarly(resetMode: false);
+  Future<void> resetHistory() async {
+    final sessions = _db.getFocusSessions();
+    final ids = sessions
+        .where((s) => s.sessionType == 'focus')
+        .map((s) => s.id)
+        .toSet();
+    final remaining = sessions.where((s) => s.sessionType != 'focus').toList();
+    _mode = FocusMode.focus;
+    _state = _state.copyWith(sessions: remaining);
+    _idle();
+    if (ids.isEmpty) return;
+    await Future.wait([
+      _db.saveFocusSessions(remaining),
+      _sync.deleteFocusSessionsFromFirestore(ids),
+    ]);
   }
 
-  void _endEarly({required bool resetMode}) {
+  void skip() {
+    if (_state.status == FocusStatus.idle) return;
     refresh();
     if (!isBreak && _state.status != FocusStatus.idle) {
       final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
       if (elapsed > 0) _saveSession(actualMinutes: elapsed, completed: false);
     }
-    if (resetMode) _mode = FocusMode.focus;
     _idle();
   }
 
@@ -259,7 +270,7 @@ class FocusProvider extends ChangeNotifier {
       durationMinutes: _state.focusDuration,
       actualDurationMinutes: actualMinutes,
       sessionType: 'focus',
-      sessionNumber: _state.currentSession,
+      sessionNumber: _state.currentSession % _state.totalSessions + 1,
       isCompleted: completed,
       startTime: _now().subtract(
         Duration(seconds: _state.totalSeconds - _state.remainingSeconds),

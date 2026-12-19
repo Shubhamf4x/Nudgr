@@ -1,5 +1,9 @@
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:nudgr/features/focus/focus_screen.dart';
+
 import 'package:nudgr/core/utils/helpers.dart';
 
 import 'package:nudgr/core/services/profile_photo.dart';
@@ -95,10 +99,106 @@ void main() {
         focus.refresh();
         expect(focus.state.completedSessions, count);
         expect(focus.state.totalFocusMinutes, count);
-        expect(focus.state.currentSession, count % 4 + 1);
+        expect(focus.state.currentSession, count);
       }
     },
   );
+
+  test(
+    'reset clears all focus logs across reload and sync, while skip keeps them',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = DatabaseService.getInstance();
+      await db.initialize();
+      final cloud = FakeFirebaseFirestore();
+      final user = cloud.collection('users').doc('A');
+      await user.set({'id': 'A'});
+      final sync = SyncService.withStore(
+        cloud,
+        await SharedPreferences.getInstance(),
+      );
+      addTearDown(sync.dispose);
+      await db.saveTask(task('keep'));
+      await sync.setUser('A', cloudEnabled: true);
+      await sync.fullSync();
+      var now = day;
+      final focus = FocusProvider(now: () => now, sync: sync)
+        ..setDurations(focusDuration: 2);
+      addTearDown(focus.dispose);
+      for (var i = 0; i < 11; i++) {
+        focus.start();
+        now = now.add(const Duration(minutes: 2));
+        focus.refresh();
+      }
+      focus.start();
+      now = now.add(const Duration(minutes: 1));
+      focus.skip();
+      expect(focus.state.sessions.last.isCompleted, isFalse);
+      expect(focus.state.currentSession, 3);
+      await sync.fullSync();
+      final logs = user.collection('focus_sessions');
+      expect((await logs.get()).docs, hasLength(12));
+      focus.selectMode(FocusMode.shortBreak);
+      focus.start();
+      await focus.resetHistory();
+      now = now.add(const Duration(hours: 1));
+      focus.refresh();
+      expect(focus.mode, FocusMode.focus);
+      expect(focus.state.status, FocusStatus.idle);
+      expect(focus.minutes, 2);
+      expect(focus.state.sessions, isEmpty);
+      await sync.fullSync();
+      await sync.fullSync();
+      expect(sync.lastSyncError, isNull);
+      expect((await logs.get()).docs, isEmpty);
+      expect(db.getTasks().single.id, 'keep');
+      await focus.loadData();
+      expect(focus.state.currentSession, 0);
+      expect(focus.state.totalFocusMinutes, 0);
+      focus.start();
+      now = now.add(const Duration(minutes: 2));
+      focus.refresh();
+      expect(focus.state.sessions.single.sessionNumber, 1);
+      expect(focus.state.currentSession, 1);
+      await sync.fullSync();
+    },
+  );
+
+  testWidgets('reset requires confirmation and cancel preserves the timer', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await DatabaseService.getInstance().initialize();
+    var now = day;
+    final focus = FocusProvider(now: () => now)..setDurations(focusDuration: 1);
+    addTearDown(focus.dispose);
+    focus.start();
+    now = now.add(const Duration(minutes: 1));
+    focus.refresh();
+    focus.start();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: focus,
+        child: const MaterialApp(home: FocusScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final reset = find.text('Reset');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(focus.state.status, FocusStatus.running);
+    expect(focus.state.sessions, hasLength(1));
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear history'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 / 4'), findsOneWidget);
+    expect(focus.state.status, FocusStatus.idle);
+    expect(focus.state.sessions, isEmpty);
+  });
 
   for (final mode in FocusMode.values) {
     test(
@@ -116,7 +216,7 @@ void main() {
           focus.skip();
           expect(focus.mode, mode);
           expect(focus.state.status, FocusStatus.idle);
-          expect(focus.state.currentSession, 1);
+          expect(focus.state.currentSession, 0);
           expect(focus.state.sessions, isEmpty);
         }
       },
