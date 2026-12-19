@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../shared/providers/theme_provider.dart';
+import '../../core/theme/app_theme.dart';
 
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key});
@@ -64,7 +65,9 @@ class _ThemeChoice extends StatelessWidget {
             children: [
               Container(
                 height: 94,
-                color: preview.scaffoldBackgroundColor,
+                decoration: option == AppThemeType.glass
+                    ? AppTheme.glassBackground
+                    : BoxDecoration(color: preview.scaffoldBackgroundColor),
                 alignment: Alignment.center,
                 child: ExcludeSemantics(
                   child: Container(

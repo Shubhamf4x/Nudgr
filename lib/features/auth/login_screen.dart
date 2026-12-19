@@ -96,7 +96,7 @@ class _LoginScreenState extends State<_LoginForm> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Welcome back',
+                  'Welcome to Nudgr',
                   style: AppTextStyles.googleSans(
                     fontSize: AppTextStyles.pageTitleSize(context),
                     letterSpacing: -0.65,
@@ -105,7 +105,7 @@ class _LoginScreenState extends State<_LoginForm> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Sign in to plan, focus and connect with Nudgr.',
+                  'Sign in to continue.',
                   style: AppTextStyles.googleSans(
                     fontSize: 15,
                     color: Theme.of(context).textTheme.bodySmall?.color,

@@ -1,3 +1,4 @@
+import '../models/note_text.dart';
 import '../../core/theme/app_text_styles.dart';
 
 import 'package:flutter/material.dart';
@@ -11,78 +12,11 @@ class NoteCard extends StatelessWidget {
 
   const NoteCard({super.key, required this.note, this.onTap});
 
-  List<TextSpan> _parseContent(String text) {
-    final spans = <TextSpan>[];
-    final regex = RegExp(r'\[(/?)(b|i|u|s|code)\]');
-    int lastEnd = 0;
-    final stack = <String>[];
-    final baseStyle = const TextStyle(
-      fontSize: 12,
-      color: Colors.grey,
-      height: 1.4,
-    );
-
-    for (final match in regex.allMatches(text)) {
-      if (match.start > lastEnd) {
-        spans.add(
-          TextSpan(
-            text: text.substring(lastEnd, match.start),
-            style: _applyStack(stack, baseStyle),
-          ),
-        );
-      }
-      final close = match.group(1) == '/';
-      final tag = match.group(2)!;
-      if (close) {
-        if (stack.isNotEmpty && stack.last == tag) stack.removeLast();
-      } else {
-        stack.add(tag);
-      }
-      lastEnd = match.end;
-    }
-    if (lastEnd < text.length) {
-      spans.add(
-        TextSpan(
-          text: text.substring(lastEnd),
-          style: _applyStack(stack, baseStyle),
-        ),
-      );
-    }
-    return spans.isEmpty ? [TextSpan(text: text, style: baseStyle)] : spans;
-  }
-
-  TextStyle _applyStack(List<String> stack, TextStyle base) {
-    var style = base;
-    for (final tag in stack) {
-      switch (tag) {
-        case 'b':
-          style = style.copyWith(fontWeight: FontWeight.w700);
-        case 'i':
-          style = style.copyWith(fontStyle: FontStyle.italic);
-        case 'u':
-          style = style.copyWith(decoration: TextDecoration.underline);
-        case 's':
-          style = style.copyWith(decoration: TextDecoration.lineThrough);
-        case 'code':
-          style = style.copyWith(
-            fontFamily: 'monospace',
-            backgroundColor: Colors.white.withValues(alpha: 0.1),
-          );
-      }
-    }
-    return style;
-  }
-
-  int _countPreviewLines(String text) {
-    final regex = RegExp(r'\[/?[a-z]+\]');
-    final clean = text.replaceAll(regex, '');
-    return clean.split('\n').where((l) => l.trim().isNotEmpty).length;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasContent = note.content.trim().isNotEmpty;
-    final previewLines = hasContent ? _countPreviewLines(note.content) : 0;
+    final parsed = NoteText.decode(note.content);
+    final hasContent = parsed.plain.trim().isNotEmpty;
+    final previewLines = hasContent ? parsed.plain.split('\n').length : 0;
     final maxLines = previewLines < 2
         ? 3
         : previewLines < 5
@@ -130,9 +64,10 @@ class NoteCard extends StatelessWidget {
             if (hasContent) ...[
               const SizedBox(height: 8),
               RichText(
+                textScaler: MediaQuery.textScalerOf(context),
                 maxLines: maxLines,
                 overflow: TextOverflow.ellipsis,
-                text: TextSpan(children: _parseContent(note.content)),
+                text: parsed.span(Theme.of(context).textTheme.bodyMedium!),
               ),
             ],
             const SizedBox(height: 8),

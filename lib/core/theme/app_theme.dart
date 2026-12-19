@@ -11,22 +11,60 @@ class AppTheme {
   );
   static final darkTheme = _build(true);
 
-  static final limeTheme = _build(false, pastel: const Color(0xfff4fcde));
-  static final peachTheme = _build(false, pastel: const Color(0xffffe6d2));
+  static final blueTheme = _build(
+    false,
+    pastel: const Color(0xfff8f0e3),
+    brand: const Color(0xff005487),
+  );
+  static final purpleTheme = _build(
+    false,
+    pastel: const Color(0xfff2effa),
+    brand: const Color(0xff65518e),
+  );
+  static final glassTheme = _build(
+    false,
+    pastel: const Color(0xffdce6fa),
+    brand: const Color(0xff35486d),
+    glass: true,
+  );
+  static const glassBackground = BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color(0xffbddffa),
+        Color(0xffe0dbfb),
+        Color(0xfff9e1ea),
+        Color(0xffc5e6f8),
+      ],
+      stops: [0, .38, .68, 1],
+    ),
+  );
 
-  static ThemeData _build(bool dark, {Color? pastel}) {
+  static ThemeData _build(
+    bool dark, {
+    Color? pastel,
+    Color? brand,
+    bool glass = false,
+  }) {
     final brightness = dark ? Brightness.dark : Brightness.light;
     final canvas =
         pastel ?? (dark ? const Color(0xff0b0b0c) : const Color(0xfff3f3f5));
     Color tone(Color light, Color night, Color tinted) =>
         pastel != null ? tinted : (dark ? night : light);
     const black = Color(0xff161616);
-    final panel = tone(
-      Colors.white,
-      const Color(0xff1b1b1e),
-      Color.lerp(canvas, Colors.white, .61)!,
+    final panel = glass
+        ? const Color(0x99ffffff)
+        : tone(
+            Colors.white,
+            const Color(0xff1b1b1e),
+            Color.lerp(canvas, Colors.white, .61)!,
+          );
+    final ink = tone(
+      black,
+      const Color(0xfff7f7f8),
+      Color.lerp(brand, black, .26)!,
     );
-    final ink = tone(black, const Color(0xfff7f7f8), black);
     final muted = tone(
       const Color(0xff595959),
       const Color(0xffbdbdc2),
@@ -37,17 +75,17 @@ class AppTheme {
       const Color(0xff404043),
       Color.lerp(canvas, black, .18)!,
     );
-    final accent = tone(black, const Color(0xfff5f5f6), black);
+    final accent = brand ?? tone(black, const Color(0xfff5f5f6), black);
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: pastel ?? black,
+          seedColor: brand ?? black,
           brightness: brightness,
           dynamicSchemeVariant: pastel == null
               ? DynamicSchemeVariant.monochrome
               : DynamicSchemeVariant.tonalSpot,
         ).copyWith(
           primary: accent,
-          surfaceTint: tone(Colors.transparent, accent, accent),
+          surfaceTint: Colors.transparent,
           surfaceContainer: tone(
             const Color(0xfff6f6f6),
             const Color(0xff1b1b1e),
@@ -63,12 +101,12 @@ class AppTheme {
           surfaceContainerHighest: tone(
             const Color(0xffeeeeee),
             const Color(0xff323235),
-            Color.lerp(canvas, black, .08)!,
+            glass ? const Color(0x99ffffff) : Color.lerp(canvas, accent, .08)!,
           ),
           primaryContainer: tone(
             const Color(0xffededed),
             const Color(0xff39393c),
-            Color.lerp(canvas, black, .12)!,
+            Color.lerp(canvas, accent, .15)!,
           ),
           onPrimaryContainer: tone(
             const Color(0xff161616),
@@ -78,6 +116,9 @@ class AppTheme {
         );
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(24),
+      side: glass
+          ? const BorderSide(color: Color(0xafffffff))
+          : BorderSide.none,
     );
     final field = OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
@@ -88,7 +129,7 @@ class AppTheme {
       brightness: brightness,
       colorScheme: scheme,
       fontFamily: AppConstants.fontFamily,
-      scaffoldBackgroundColor: canvas,
+      scaffoldBackgroundColor: glass ? Colors.transparent : canvas,
       cardColor: panel,
       canvasColor: canvas,
       dividerColor: edge,
@@ -133,7 +174,7 @@ class AppTheme {
           fontWeight: FontWeight.w600,
           color: ink,
         ),
-        backgroundColor: canvas,
+        backgroundColor: glass ? Colors.transparent : canvas,
         foregroundColor: ink,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -173,9 +214,12 @@ class AppTheme {
         shape: const StadiumBorder(),
         labelStyle: TextStyle(color: ink),
       ),
-      dialogTheme: DialogThemeData(backgroundColor: panel, shape: shape),
+      dialogTheme: DialogThemeData(
+        backgroundColor: glass ? canvas : panel,
+        shape: shape,
+      ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: panel,
+        backgroundColor: glass ? canvas : panel,
         showDragHandle: true,
       ),
       snackBarTheme: SnackBarThemeData(

@@ -13,29 +13,20 @@ class StepsScreen extends StatefulWidget {
   State<StepsScreen> createState() => _StepsScreenState();
 }
 
-class _StepsScreenState extends State<StepsScreen> with WidgetsBindingObserver {
+class _StepsScreenState extends State<StepsScreen> {
   DateTime? selected;
   final scroll = ScrollController();
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<StepsProvider>().initialize();
     });
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      context.read<StepsProvider>().initialize();
-    }
-  }
-
-  @override
   void dispose() {
     scroll.dispose();
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/models/note_text.dart';
+
 import '../../shared/models/note_model.dart';
 import '../../shared/models/category_model.dart';
 import '../../core/services/database_service.dart';
@@ -46,7 +48,7 @@ class NotesState {
       final query = searchQuery.toLowerCase();
       filtered = filtered.where((n) {
         return n.title.toLowerCase().contains(query) ||
-            n.content.toLowerCase().contains(query) ||
+            NoteText.decode(n.content).plain.toLowerCase().contains(query) ||
             n.tags.any((tag) => tag.toLowerCase().contains(query));
       }).toList();
     }

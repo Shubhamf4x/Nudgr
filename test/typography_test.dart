@@ -32,8 +32,9 @@ void main() {
   for (final (width, scale, theme) in [
     (320.0, 2.0, AppTheme.lightTheme),
     (430.0, 1.0, AppTheme.darkTheme),
-    (360.0, 1.3, AppTheme.limeTheme),
-    (390.0, 1.0, AppTheme.peachTheme),
+    (360.0, 1.3, AppTheme.blueTheme),
+    (390.0, 1.0, AppTheme.purpleTheme),
+    (375.0, 1.1, AppTheme.glassTheme),
   ]) {
     testWidgets('Bricolage layouts at width $width and text scale $scale', (
       tester,
@@ -80,7 +81,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         final screenContext = tester.element(find.byType(Scaffold).first);
-        expect(MediaQuery.textScalerOf(screenContext).scale(16), closeTo(16 * 1.16 * scale, .001));
+        expect(
+          MediaQuery.textScalerOf(screenContext).scale(16),
+          closeTo(16 * 1.16 * scale, .001),
+        );
         expect(
           tester.takeException(),
           isNull,

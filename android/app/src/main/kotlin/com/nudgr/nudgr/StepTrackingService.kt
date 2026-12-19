@@ -43,11 +43,12 @@ class StepTrackingService : Service(), SensorEventListener {
         hours = IntArray(24) { record?.getOrNull(it + 3)?.toInt() ?: 0 }
     }
 
-    private fun publish() {
+    private fun publish(notify: Boolean = true) {
         prefs().edit().putLong(PREF_STEPS, steps.toLong()).putLong(PREF_LAST, lastCounter.toLong())
             .putLong(PREF_BOOT, boot.toLong()).putString(PREF_DATE, todayKey)
             .putString("flutter.step_day_$todayKey", "$steps,$active,$lastMinute," + hours.joinToString(",")).apply()
-        MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter, todayKey, active, hours))
+        if (todayKey == dayFormat.format(Date()) && notify) notifySteps(steps, goal)
+        MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter, todayKey, active, hours.copyOf()))
     }
 
     private val shoe by lazy {
@@ -66,7 +67,6 @@ class StepTrackingService : Service(), SensorEventListener {
             if (todayKey.isEmpty() || today == todayKey) return
             openDay(today)
             publish()
-            notifySteps(steps, goal)
         }
     }
 
@@ -83,7 +83,7 @@ class StepTrackingService : Service(), SensorEventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || prefs().all[PREF_STOPPED] == true) {
             prefs().edit().putBoolean(PREF_STOPPED, true).apply()
             stopSelf()
             return START_NOT_STICKY
@@ -116,16 +116,27 @@ class StepTrackingService : Service(), SensorEventListener {
         }
         if (!registered) {
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-            val sensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-                ?: sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
-            registered = sensor != null && sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL) == true
+            val manager = sensorManager!!
+            val sensors = listOfNotNull(
+                manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER, true),
+                manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER),
+                manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR, true),
+                manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+            ).distinct()
+            registered = sensors.any { sensor ->
+                try {
+                    manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL, 0)
+                } catch (_: SecurityException) {
+                    false
+                }
+            }
             if (!registered) {
                 MainActivity.stepChannel?.invokeMethod("trackingUnavailable", null)
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
-        publish()
+        publish(notify = false)
         return START_STICKY
     }
 
@@ -166,7 +177,6 @@ class StepTrackingService : Service(), SensorEventListener {
             openDay(today)
             publish()
         }
-        notifySteps(steps, goal)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -208,6 +218,7 @@ class StepTrackingService : Service(), SensorEventListener {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return builder
             .setContentTitle(resources.getQuantityString(R.plurals.daily_step_count, steps, steps))
             .setContentText(getString(R.string.daily_step_target, goal))
@@ -215,6 +226,7 @@ class StepTrackingService : Service(), SensorEventListener {
             .setLargeIcon(shoe)
             .setContentIntent(openApp)
             .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()

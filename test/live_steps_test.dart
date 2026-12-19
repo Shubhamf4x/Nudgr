@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudgr/core/services/steps_service.dart';
 import 'package:nudgr/features/steps/steps_provider.dart';
@@ -60,6 +61,19 @@ void main() {
       expect(starts.last.arguments['steps'], 432);
       await reading(433, 80901);
       expect(provider.state.todaySteps, 433);
+      final prefs = await SharedPreferences.getInstance();
+      final key = StepsService.getInstance().getTodayRecord()!.date;
+      await prefs.setString('step_fg_date', key);
+      await prefs.setInt('step_fg_steps', 480);
+      await prefs.setInt('step_fg_last_counter', 80948);
+      provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await provider.initialize();
+      expect(starts.last.arguments['steps'], 480);
+      expect(provider.state.todaySteps, 480);
+      await reading(481, 80949);
+      expect(provider.state.todaySteps, 481);
+      await reading(475, 80943);
+      expect(provider.state.todaySteps, 481);
     },
   );
 }

@@ -32,17 +32,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
         .where((e) => e.day == FoodEntry.dayKey(_day))
         .toList();
     return Scaffold(
+      appBar: AppBar(title: const Text('NutriTracker')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
           children: [
-            Text(
-              'NutriTracker',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 16),
             DiaryCalendar(
               selected: _day,
               loggedDays: diary.map((e) => e.day).toSet(),

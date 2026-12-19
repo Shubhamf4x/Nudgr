@@ -664,7 +664,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Plan tasks, keep notes and make time for focused work. Track steps and meals alongside your daily schedule.',
+              'Nudgr brings your tasks, notes and calendar together. Set aside time to focus, track your steps and log meals at your own pace.',
             ),
             if (version != null) ...[
               const SizedBox(height: 12),
@@ -673,13 +673,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialog);
-              _checkForUpdates();
-            },
-            child: const Text('Check for updates'),
-          ),
           TextButton(
             onPressed: () => Navigator.pop(dialog),
             child: const Text('Close'),

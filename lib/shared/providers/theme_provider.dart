@@ -9,8 +9,9 @@ import '../../core/theme/app_theme.dart';
 enum AppThemeType {
   light('Light'),
   dark('Dark'),
-  lime('Lime'),
-  peach('Peach');
+  blue('Blue'),
+  purple('Purple'),
+  glass('Glass');
 
   final String label;
   const AppThemeType(this.label);
@@ -18,8 +19,9 @@ enum AppThemeType {
   ThemeData get theme => switch (this) {
     light => AppTheme.lightTheme,
     dark => AppTheme.darkTheme,
-    lime => AppTheme.limeTheme,
-    peach => AppTheme.peachTheme,
+    blue => AppTheme.blueTheme,
+    purple => AppTheme.purpleTheme,
+    glass => AppTheme.glassTheme,
   };
 
   static AppThemeType fromPreference(Object? value) =>

@@ -9,6 +9,11 @@ import 'package:nudgr/features/settings/appearance_screen.dart';
 import 'package:nudgr/shared/providers/theme_provider.dart';
 
 void main() {
+  test('retired presets use Light', () {
+    for (final previous in ['lime', 'peach']) {
+      expect(AppThemeType.fromPreference(previous), AppThemeType.light);
+    }
+  });
   test('previous Calm preferences open Light', () {
     expect(AppThemeType.fromPreference('calm'), AppThemeType.light);
   });
@@ -86,7 +91,7 @@ void main() {
       );
       expect(find.text('Light'), findsOneWidget);
       expect(find.text('Dark'), findsOneWidget);
-      expect(AppThemeType.values.length, 4);
+      expect(AppThemeType.values.length, 5);
       await tester.tap(find.text('Dark'));
       await tester.pumpAndSettle();
       expect(
@@ -97,7 +102,11 @@ void main() {
       expect(ThemeProvider(prefs, null).themeType, AppThemeType.light);
       expect(ThemeProvider(prefs, 'second').themeType, AppThemeType.light);
       expect(restored.themeType, AppThemeType.dark);
-      for (final pastel in [AppThemeType.lime, AppThemeType.peach]) {
+      for (final pastel in [
+        AppThemeType.blue,
+        AppThemeType.purple,
+        AppThemeType.glass,
+      ]) {
         await tester.scrollUntilVisible(find.text(pastel.label), 160);
         await tester.tap(find.text(pastel.label));
         await tester.pumpAndSettle();
@@ -105,7 +114,10 @@ void main() {
           provider.theme.scaffoldBackgroundColor,
           pastel.theme.scaffoldBackgroundColor,
         );
-        expect(provider.theme.colorScheme.onSurface, const Color(0xff161616));
+        expect(
+          provider.theme.colorScheme.primary,
+          pastel.theme.colorScheme.primary,
+        );
         expect(ThemeProvider(prefs, 'first').themeType, pastel);
       }
       await tester.scrollUntilVisible(find.text('Light').hitTestable(), -160);
