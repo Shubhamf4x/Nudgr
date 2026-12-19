@@ -196,12 +196,13 @@ class FocusProvider extends ChangeNotifier {
     final millis = _deadline!.difference(_now()).inMilliseconds;
     if (millis <= 0) {
       _state = _state.copyWith(remainingSeconds: 0);
-      final deadline = _deadline!;
-      _finish(completed: true);
-      if (isBreak && _deadline != null) {
-        _deadline = deadline.add(Duration(seconds: _state.totalSeconds));
-        refresh();
+      if (!isBreak) {
+        _saveSession(actualMinutes: _state.totalSeconds ~/ 60, completed: true);
+        _state = _state.copyWith(
+          currentSession: _state.currentSession % _state.totalSessions + 1,
+        );
       }
+      _idle();
     } else {
       final seconds = (millis + 999) ~/ 1000;
       if (seconds != _state.remainingSeconds) {
@@ -212,6 +213,7 @@ class FocusProvider extends ChangeNotifier {
   }
 
   void pause() {
+    if (_deadline == null) return;
     final previous = _deadline;
     refresh();
     if (previous != _deadline) return;
@@ -221,51 +223,31 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void stop() {
+  void stop() => _endEarly(resetMode: true);
+
+  void skip() {
+    if (_state.status != FocusStatus.idle) _endEarly(resetMode: false);
+  }
+
+  void _endEarly({required bool resetMode}) {
+    refresh();
     if (!isBreak && _state.status != FocusStatus.idle) {
       final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
       if (elapsed > 0) _saveSession(actualMinutes: elapsed, completed: false);
     }
+    if (resetMode) _mode = FocusMode.focus;
     _idle();
   }
 
   void _idle() {
     _timer?.cancel();
     _deadline = null;
-    _mode = FocusMode.focus;
     _state = _state.copyWith(
       status: FocusStatus.idle,
       totalSeconds: 0,
       remainingSeconds: 0,
     );
     notifyListeners();
-  }
-
-  void skip() {
-    if (_state.status == FocusStatus.idle) {
-      selectMode(isBreak ? FocusMode.focus : FocusMode.shortBreak);
-      return;
-    }
-    _finish(completed: false);
-  }
-
-  void _finish({required bool completed}) {
-    if (isBreak || _state.status == FocusStatus.idle) {
-      _idle();
-      return;
-    }
-    final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
-    if (elapsed > 0 || completed) {
-      _saveSession(actualMinutes: elapsed, completed: completed);
-    }
-    final long = completed && _state.currentSession % _state.totalSessions == 0;
-    if (completed) {
-      _state = _state.copyWith(
-        currentSession: long ? 1 : _state.currentSession + 1,
-      );
-    }
-    _mode = long ? FocusMode.longBreak : FocusMode.shortBreak;
-    start();
   }
 
   void _saveSession({required int actualMinutes, required bool completed}) {
