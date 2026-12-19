@@ -76,14 +76,20 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 const SizedBox(height: 18),
                 Text(meal.label, style: theme.textTheme.titleSmall),
                 for (final e in entries.where((e) => e.meal == meal))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    onTap: () => _open(e),
-                    title: Text(e.name),
-                    subtitle: Text(
-                      '${nutrientAmount(e.protein)} g protein · ${nutrientAmount(e.carbs)} g carbs · ${nutrientAmount(e.fat)} g fat',
+                  Card(
+                    margin: const EdgeInsets.only(top: 8),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      onTap: () => _open(e),
+                      title: Text(e.name),
+                      subtitle: Text(
+                        '${nutrientAmount(e.protein)} g protein · ${nutrientAmount(e.carbs)} g carbs · ${nutrientAmount(e.fat)} g fat',
+                      ),
+                      trailing: Text('${e.calories.round()} kcal'),
                     ),
-                    trailing: Text('${e.calories.round()} kcal'),
                   ),
               ],
           ],

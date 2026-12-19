@@ -28,6 +28,28 @@ class StepTrackingService : Service(), SensorEventListener {
     private var lastCounter = -1
     private var goal = 10000
     private var todayKey = ""
+    private var active = 0
+    private var lastMinute = -1L
+    private var lastEvent = -1L
+    private var hours = IntArray(24)
+    private val boot by lazy { android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) }
+
+    private fun openDay(date: String) {
+        todayKey = date
+        val record = prefs().getString("flutter.step_day_$date", null)?.split(",")?.map { it.toLongOrNull() ?: 0 }
+        steps = record?.getOrNull(0)?.toInt() ?: 0
+        active = record?.getOrNull(1)?.toInt() ?: 0
+        lastMinute = record?.getOrNull(2) ?: -1L
+        hours = IntArray(24) { record?.getOrNull(it + 3)?.toInt() ?: 0 }
+    }
+
+    private fun publish() {
+        prefs().edit().putLong(PREF_STEPS, steps.toLong()).putLong(PREF_LAST, lastCounter.toLong())
+            .putLong(PREF_BOOT, boot.toLong()).putString(PREF_DATE, todayKey)
+            .putString("flutter.step_day_$todayKey", "$steps,$active,$lastMinute," + hours.joinToString(",")).apply()
+        MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter, todayKey, active, hours))
+    }
+
     private val shoe by lazy {
         val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         val drawable = getDrawable(R.drawable.ic_step_badge)!!
@@ -42,12 +64,9 @@ class StepTrackingService : Service(), SensorEventListener {
             dayFormat.timeZone = java.util.TimeZone.getDefault()
             val today = dayFormat.format(Date())
             if (todayKey.isEmpty() || today == todayKey) return
-            todayKey = today
-            steps = 0
-            lastCounter = -1
-            prefs().edit().putString(PREF_DATE, today).putLong(PREF_STEPS, 0L).remove(PREF_LAST).apply()
+            openDay(today)
+            publish()
             notifySteps(steps, goal)
-            MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter))
         }
     }
 
@@ -74,9 +93,14 @@ class StepTrackingService : Service(), SensorEventListener {
         val saved = prefs().all
         val sameDay = saved[PREF_DATE] == today
         if (!registered || todayKey != today) {
-            steps = if (sameDay) (saved[PREF_STEPS] as? Number)?.toInt() ?: 0 else 0
-            lastCounter = if (sameDay) (saved[PREF_LAST] as? Number)?.toInt() ?: -1 else -1
-            todayKey = today
+            openDay(today)
+            if (sameDay) steps = maxOf(steps, (saved[PREF_STEPS] as? Number)?.toInt() ?: 0)
+            if (!registered) {
+                val savedBoot = (saved[PREF_BOOT] as? Number)?.toInt()
+                lastCounter = DailyCounter.baseline(
+                    (saved[PREF_LAST] as? Number)?.toInt(), sameDay, savedBoot, boot
+                )
+            }
         }
         if (intent?.getStringExtra("date") == today) {
             val localSteps = intent.getIntExtra("steps", 0)
@@ -93,6 +117,7 @@ class StepTrackingService : Service(), SensorEventListener {
         if (!registered) {
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
             val sensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+                ?: sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
             registered = sensor != null && sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL) == true
             if (!registered) {
                 MainActivity.stepChannel?.invokeMethod("trackingUnavailable", null)
@@ -100,24 +125,48 @@ class StepTrackingService : Service(), SensorEventListener {
                 return START_NOT_STICKY
             }
         }
-        MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter))
+        publish()
         return START_STICKY
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
-        val cumulative = event.values.firstOrNull()?.toInt() ?: return
-
+        if (event == null || event.timestamp <= lastEvent) return
+        val value = event.values.firstOrNull() ?: return
+        if (!value.isFinite() || value < 0) return
+        val delta = when (event.sensor.type) {
+            Sensor.TYPE_STEP_COUNTER -> {
+                val reading = value.toInt()
+                if (reading < lastCounter) return
+                val change = DailyCounter.delta(lastCounter, reading)
+                lastCounter = reading
+                change
+            }
+            Sensor.TYPE_STEP_DETECTOR -> {
+                if (value != 1f) return
+                lastCounter = -1
+                1
+            }
+            else -> return
+        }
+        lastEvent = event.timestamp
+        val stamp = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtimeNanos() - event.timestamp) / 1_000_000
+        val day = dayFormat.format(Date(stamp))
         val today = dayFormat.format(Date())
-        val next = DailyCounter.advance(steps, lastCounter, cumulative, today == todayKey)
-        val changed = next != steps || today != todayKey
-        todayKey = today
-        lastCounter = cumulative
-        steps = next
-        prefs().edit().putLong(PREF_STEPS, steps.toLong()).putLong(PREF_LAST, cumulative.toLong())
-            .putString(PREF_DATE, today).apply()
-        if (changed) notifySteps(steps, goal)
-        MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, cumulative))
+        if (day != todayKey) openDay(day)
+        if (delta > 0) {
+            steps += delta
+            val minute = stamp / 60000
+            if (minute != lastMinute) active++
+            lastMinute = minute
+            val calendar = java.util.Calendar.getInstance().apply { timeInMillis = stamp }
+            hours[calendar.get(java.util.Calendar.HOUR_OF_DAY)] += delta
+        }
+        publish()
+        if (todayKey != today) {
+            openDay(today)
+            publish()
+        }
+        notifySteps(steps, goal)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -185,9 +234,8 @@ class StepTrackingService : Service(), SensorEventListener {
         const val EXTRA_GOAL = "goal"
 
         const val PREF_STEPS = "flutter.step_fg_steps"
-        const val PREF_BASELINE = "flutter.step_fg_baseline"
+        const val PREF_BOOT = "flutter.step_fg_boot"
         const val PREF_DATE = "flutter.step_fg_date"
-        const val PREF_UPDATED = "flutter.step_fg_updated"
         const val PREF_STOPPED = "flutter.step_fg_stopped"
 
 

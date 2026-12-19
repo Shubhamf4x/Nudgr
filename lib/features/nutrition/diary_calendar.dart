@@ -5,10 +5,12 @@ import '../../shared/models/food_entry.dart';
 class DiaryCalendar extends StatelessWidget {
   const DiaryCalendar({
     super.key,
+    this.logLabel = 'food logged',
     required this.selected,
     required this.loggedDays,
     required this.onChanged,
   });
+  final String logLabel;
   final DateTime selected;
   final Set<String> loggedDays;
   final ValueChanged<DateTime> onChanged;
@@ -72,7 +74,7 @@ class DiaryCalendar extends StatelessWidget {
                 selected: active,
                 enabled: enabled,
                 label:
-                    '${dates.formatFullDate(date)}${logged ? ', food logged' : ''}',
+                    '${dates.formatFullDate(date)}${logged ? ', $logLabel' : ''}',
                 child: InkWell(
                   key: ValueKey(FoodEntry.dayKey(date)),
                   onTap: enabled ? () => onChanged(date) : null,

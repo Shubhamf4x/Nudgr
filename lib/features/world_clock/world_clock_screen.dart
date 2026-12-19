@@ -1,536 +1,297 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest_all.dart' as data;
 import 'package:timezone/timezone.dart' as tz;
-import '../../core/theme/app_text_styles.dart';
-import 'world_clock_city.dart';
+
+import 'countries.dart';
 
 class WorldClockScreen extends StatefulWidget {
   const WorldClockScreen({super.key});
-
   @override
   State<WorldClockScreen> createState() => _WorldClockScreenState();
 }
 
-class _WorldClockScreenState extends State<WorldClockScreen> {
-  Timer? _timer;
-  final ValueNotifier<DateTime> _nowNotifier = ValueNotifier<DateTime>(DateTime.now());
-  bool _is24Hour = false;
-  List<WorldClockCity> _cities = [];
-  final TextEditingController _searchController = TextEditingController();
-  List<WorldClockCity> _searchResults = [];
-  bool _isSearching = false;
-
-  static const List<WorldClockCity> _defaultCities = [
-    WorldClockCity(name: 'Tokyo', timezone: 'Asia/Tokyo', offset: 9),
-    WorldClockCity(name: 'Sydney', timezone: 'Australia/Sydney', offset: 11),
-    WorldClockCity(name: 'New York', timezone: 'America/New_York', offset: -5),
-    WorldClockCity(name: 'Los Angeles', timezone: 'America/Los_Angeles', offset: -8),
-    WorldClockCity(name: 'London', timezone: 'Europe/London', offset: 0),
-  ];
-
-  static const List<WorldClockCity> _allCities = [
-    WorldClockCity(name: 'Tokyo', timezone: 'Asia/Tokyo', offset: 9),
-    WorldClockCity(name: 'Sydney', timezone: 'Australia/Sydney', offset: 11),
-    WorldClockCity(name: 'London', timezone: 'Europe/London', offset: 0),
-    WorldClockCity(name: 'New York', timezone: 'America/New_York', offset: -5),
-    WorldClockCity(name: 'Los Angeles', timezone: 'America/Los_Angeles', offset: -8),
-    WorldClockCity(name: 'Singapore', timezone: 'Asia/Singapore', offset: 8),
-    WorldClockCity(name: 'Dubai', timezone: 'Asia/Dubai', offset: 4),
-    WorldClockCity(name: 'Paris', timezone: 'Europe/Paris', offset: 1),
-    WorldClockCity(name: 'Mumbai', timezone: 'Asia/Kolkata', offset: 5.5),
-    WorldClockCity(name: 'Delhi', timezone: 'Asia/Kolkata', offset: 5.5),
-    WorldClockCity(name: 'Berlin', timezone: 'Europe/Berlin', offset: 1),
-    WorldClockCity(name: 'Moscow', timezone: 'Europe/Moscow', offset: 3),
-    WorldClockCity(name: 'Seoul', timezone: 'Asia/Seoul', offset: 9),
-    WorldClockCity(name: 'Bangkok', timezone: 'Asia/Bangkok', offset: 7),
-    WorldClockCity(name: 'Istanbul', timezone: 'Europe/Istanbul', offset: 3),
-    WorldClockCity(name: 'Cairo', timezone: 'Africa/Cairo', offset: 2),
-    WorldClockCity(name: 'Lagos', timezone: 'Africa/Lagos', offset: 1),
-    WorldClockCity(name: 'Nairobi', timezone: 'Africa/Nairobi', offset: 3),
-    WorldClockCity(name: 'Toronto', timezone: 'America/Toronto', offset: -5),
-    WorldClockCity(name: 'Vancouver', timezone: 'America/Vancouver', offset: -8),
-    WorldClockCity(name: 'Chicago', timezone: 'America/Chicago', offset: -6),
-    WorldClockCity(name: 'Mexico City', timezone: 'America/Mexico_City', offset: -6),
-    WorldClockCity(name: 'Buenos Aires', timezone: 'America/Argentina/Buenos_Aires', offset: -3),
-    WorldClockCity(name: 'Johannesburg', timezone: 'Africa/Johannesburg', offset: 2),
-    WorldClockCity(name: 'Athens', timezone: 'Europe/Athens', offset: 2),
-    WorldClockCity(name: 'Warsaw', timezone: 'Europe/Warsaw', offset: 1),
-    WorldClockCity(name: 'Stockholm', timezone: 'Europe/Stockholm', offset: 1),
-    WorldClockCity(name: 'Helsinki', timezone: 'Europe/Helsinki', offset: 2),
-    WorldClockCity(name: 'Hong Kong', timezone: 'Asia/Hong_Kong', offset: 8),
-    WorldClockCity(name: 'Taipei', timezone: 'Asia/Taipei', offset: 8),
-    WorldClockCity(name: 'Shanghai', timezone: 'Asia/Shanghai', offset: 8),
-    WorldClockCity(name: 'Beijing', timezone: 'Asia/Shanghai', offset: 8),
-    WorldClockCity(name: 'Karachi', timezone: 'Asia/Karachi', offset: 5),
-    WorldClockCity(name: 'Dhaka', timezone: 'Asia/Dhaka', offset: 6),
-    WorldClockCity(name: 'Kathmandu', timezone: 'Asia/Kathmandu', offset: 5.75),
-    WorldClockCity(name: 'Colombo', timezone: 'Asia/Colombo', offset: 5.5),
-    WorldClockCity(name: 'Perth', timezone: 'Australia/Perth', offset: 8),
-    WorldClockCity(name: 'Melbourne', timezone: 'Australia/Melbourne', offset: 11),
-    WorldClockCity(name: 'Auckland', timezone: 'Pacific/Auckland', offset: 13),
-    WorldClockCity(name: 'Honolulu', timezone: 'Pacific/Honolulu', offset: -10),
-    WorldClockCity(name: 'Anchorage', timezone: 'America/Anchorage', offset: -9),
-    WorldClockCity(name: 'Denver', timezone: 'America/Denver', offset: -7),
-    WorldClockCity(name: 'Phoenix', timezone: 'America/Phoenix', offset: -7),
-    WorldClockCity(name: 'Miami', timezone: 'America/New_York', offset: -5),
-    WorldClockCity(name: 'Seattle', timezone: 'America/Los_Angeles', offset: -8),
-    WorldClockCity(name: 'San Francisco', timezone: 'America/Los_Angeles', offset: -8),
-    WorldClockCity(name: 'Boston', timezone: 'America/New_York', offset: -5),
-    WorldClockCity(name: 'Washington DC', timezone: 'America/New_York', offset: -5),
-    WorldClockCity(name: 'Atlanta', timezone: 'America/New_York', offset: -5),
-    WorldClockCity(name: 'Dallas', timezone: 'America/Chicago', offset: -6),
-    WorldClockCity(name: 'Houston', timezone: 'America/Chicago', offset: -6),
-    WorldClockCity(name: 'Lima', timezone: 'America/Lima', offset: -5),
-    WorldClockCity(name: 'Bogota', timezone: 'America/Bogota', offset: -5),
-    WorldClockCity(name: 'Santiago', timezone: 'America/Santiago', offset: -4),
-    WorldClockCity(name: 'Manila', timezone: 'Asia/Manila', offset: 8),
-    WorldClockCity(name: 'Jakarta', timezone: 'Asia/Jakarta', offset: 7),
-    WorldClockCity(name: 'Kuala Lumpur', timezone: 'Asia/Kuala_Lumpur', offset: 8),
-    WorldClockCity(name: 'Ho Chi Minh', timezone: 'Asia/Ho_Chi_Minh', offset: 7),
-    WorldClockCity(name: 'Riyadh', timezone: 'Asia/Riyadh', offset: 3),
-    WorldClockCity(name: 'Doha', timezone: 'Asia/Qatar', offset: 3),
-    WorldClockCity(name: 'Abu Dhabi', timezone: 'Asia/Dubai', offset: 4),
-    WorldClockCity(name: 'Tehran', timezone: 'Asia/Tehran', offset: 3.5),
-    WorldClockCity(name: 'Reykjavik', timezone: 'Atlantic/Reykjavik', offset: 0),
-    WorldClockCity(name: 'Lisbon', timezone: 'Europe/Lisbon', offset: 0),
-    WorldClockCity(name: 'Madrid', timezone: 'Europe/Madrid', offset: 1),
-    WorldClockCity(name: 'Rome', timezone: 'Europe/Rome', offset: 1),
-    WorldClockCity(name: 'Zurich', timezone: 'Europe/Zurich', offset: 1),
-    WorldClockCity(name: 'Vienna', timezone: 'Europe/Vienna', offset: 1),
-    WorldClockCity(name: 'Prague', timezone: 'Europe/Prague', offset: 1),
-    WorldClockCity(name: 'Budapest', timezone: 'Europe/Budapest', offset: 1),
-    WorldClockCity(name: 'Bucharest', timezone: 'Europe/Bucharest', offset: 2),
-    WorldClockCity(name: 'Kyiv', timezone: 'Europe/Kyiv', offset: 2),
-    WorldClockCity(name: 'Dublin', timezone: 'Europe/Dublin', offset: 0),
-    WorldClockCity(name: 'Copenhagen', timezone: 'Europe/Copenhagen', offset: 1),
-    WorldClockCity(name: 'Oslo', timezone: 'Europe/Oslo', offset: 1),
-    WorldClockCity(name: 'Amsterdam', timezone: 'Europe/Amsterdam', offset: 1),
-    WorldClockCity(name: 'Brussels', timezone: 'Europe/Brussels', offset: 1),
-  ];
+class _WorldClockScreenState extends State<WorldClockScreen>
+    with WidgetsBindingObserver {
+  late final SharedPreferences prefs;
+  late final Timer timer;
+  bool ready = false;
+  bool military = false;
+  List<String> codes = [];
+  DateTime now = DateTime.now();
 
   @override
   void initState() {
     super.initState();
-    tz_data.initializeTimeZones();
-    _loadCities();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _nowNotifier.value = DateTime.now();
+    WidgetsBinding.instance.addObserver(this);
+    if (!tz.timeZoneDatabase.isInitialized) {
+      data.initializeTimeZones();
+    }
+    _load();
+    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (DateTime.now().millisecondsSinceEpoch ~/ 60000 !=
+          now.millisecondsSinceEpoch ~/ 60000) {
+        _refresh();
+      }
     });
+  }
+
+  void _refresh() => setState(() => now = DateTime.now());
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _nowNotifier.dispose();
-    _searchController.dispose();
+    timer.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> _loadCities() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList('world_clock_cities');
-    if (saved != null && saved.isNotEmpty) {
-      setState(() {
-        _cities = saved.map((s) {
-          final p = s.split('|');
-          return WorldClockCity(name: p[0], timezone: p[1], offset: double.parse(p[2]));
-        }).toList();
-      });
-    } else {
-      setState(() => _cities = List.from(_defaultCities));
-      _saveCities();
-    }
-  }
-
-  Future<void> _saveCities() async {
-    final prefs = await SharedPreferences.getInstance();
-    final data = _cities.map((c) => '${c.name}|${c.timezone}|${c.offset}').toList();
-    await prefs.setStringList('world_clock_cities', data);
-  }
-
-  String _formatTime(DateTime time) {
-    if (_is24Hour) {
-      return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-    }
-    final h = time.hour % 12 == 0 ? 12 : time.hour % 12;
-    final p = time.hour >= 12 ? 'PM' : 'AM';
-    return '$h:${time.minute.toString().padLeft(2, '0')} $p';
-  }
-
-  String _getUtcLabel(double offset) {
-    final sign = offset >= 0 ? '+' : '';
-    if (offset % 1 == 0) return 'UTC$sign${offset.toInt()}';
-    final h = offset.toInt();
-    final m = ((offset - h) * 60).toInt();
-    return 'UTC$sign$h:${m.toString().padLeft(2, '0')}';
-  }
-
-  bool _isDaytime(DateTime time) => time.hour >= 6 && time.hour < 18;
-
-  DateTime _getCityTime(WorldClockCity city, DateTime now) {
-    try {
-      final location = tz.getLocation(city.timezone);
-      return tz.TZDateTime.from(now, location);
-    } catch (_) {
-      final utc = now.toUtc();
-      return utc.add(
-        Duration(hours: city.offset.toInt(), minutes: ((city.offset % 1) * 60).toInt()),
-      );
-    }
-  }
-
-  double _getCurrentOffset(WorldClockCity city, DateTime now) {
-    try {
-      final location = tz.getLocation(city.timezone);
-      final cityTime = tz.TZDateTime.from(now, location);
-      final offset = cityTime.timeZoneOffset;
-      return offset.inHours + (offset.inMinutes % 60) / 60.0;
-    } catch (_) {
-      return city.offset;
-    }
-  }
-
-  WorldClockCity _getDeviceCity() {
-    final now = DateTime.now();
-    final off = now.timeZoneOffset;
-    final total = off.inHours + off.inMinutes % 60 / 60.0;
-    for (final c in _allCities) {
-      if ((c.offset - total).abs() < 0.01) return c;
-    }
-    return WorldClockCity(name: now.timeZoneName, timezone: now.timeZoneName, offset: total);
-  }
-
-  void _searchCities(String q) {
-    if (q.trim().isEmpty) {
-      setState(() {
-        _isSearching = true;
-        _searchResults = List<WorldClockCity>.from(_defaultCities);
-      });
-      return;
-    }
-    final lower = q.toLowerCase();
-    setState(() {
-      _isSearching = true;
-      final matches =
-          _allCities.where((c) => c.name.toLowerCase().contains(lower)).toList();
-      if (matches.length < 5) {
-        final tzMatches = _allCities.where((c) =>
-            c.timezone.toLowerCase().contains(lower) &&
-            !matches.contains(c));
-        matches.addAll(tzMatches);
+  Future<void> _load() async {
+    prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    military = prefs.getBool('world_clock_24h') ?? false;
+    final saved = prefs.getStringList('world_clock_countries');
+    if (saved == null) {
+      final zones = {
+        ...legacyZones,
+        for (final e in countries.entries)
+          if (e.key != 'XK') e.value.$2: e.key,
+      };
+      final selected = <String>{...defaultCountries};
+      for (final raw
+          in prefs.getStringList('world_clock_cities') ?? <String>[]) {
+        final parts = raw.split('|');
+        if (parts.length < 2) continue;
+        final code = zones[parts[1]];
+        if (code != null) selected.add(code);
       }
-      _searchResults = matches;
-    });
+      codes = selected.toList();
+      _save();
+    } else {
+      codes = saved.where(countries.containsKey).toSet().toList();
+    }
+    setState(() => ready = true);
   }
 
-  void _addCity(WorldClockCity city) {
-    if (_cities.any((c) => c.name == city.name)) return;
-    setState(() {
-      _cities.add(city);
-      _searchController.clear();
-      _searchResults = [];
-      _isSearching = false;
-    });
-    _saveCities();
-  }
+  Future<void> _save() => prefs.setStringList('world_clock_countries', codes);
 
-  void _removeCity(WorldClockCity city) {
-    setState(() => _cities.removeWhere((c) => c.name == city.name));
-    _saveCities();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final deviceCity = _getDeviceCity();
-
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(isDark),
-            const SizedBox(height: 20),
-            Expanded(
-              child: _isSearching
-                  ? _buildSearchResults(isDark)
-                  : _buildClockList(isDark, deviceCity),
+  Future<void> _add() async {
+    var query = '';
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final available = countries.keys
+              .where(
+                (c) =>
+                    !codes.contains(c) &&
+                    ('${countries[c]!.$1} $c ${const {'GB': 'UK', 'US': 'USA', 'AE': 'UAE'}[c] ?? ''}'
+                        .toLowerCase()
+                        .contains(query)),
+              )
+              .toList();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              MediaQuery.viewInsetsOf(context).bottom,
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(child: Text('World Time', style: AppTextStyles.googleSans(fontSize: AppTextStyles.pageTitleSize(context), fontWeight: FontWeight.w800))),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GestureDetector(
-                onTap: _showAddCitySheet,
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4)),
-                  ),
-                  child: Center(child: Icon(Icons.add_rounded, size: 20, color: Theme.of(context).colorScheme.onSurface)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => setState(() => _is24Hour = !_is24Hour),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    _is24Hour ? '24h' : '12h',
-                    style: AppTextStyles.googleSans(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildClockList(bool isDark, WorldClockCity deviceCity) {
-    return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      itemCount: _cities.length + 1,
-      onReorderItem: (oldIndex, newIndex) {
-        if (oldIndex == 0 || newIndex == 0) return;
-        final actualOld = oldIndex - 1;
-        final actualNew = newIndex - 1;
-        if (actualOld < 0 || actualNew < 0) return;
-        setState(() {
-          final city = _cities.removeAt(actualOld);
-          _cities.insert(actualNew, city);
-        });
-        _saveCities();
-      },
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return KeyedSubtree(
-            key: const ValueKey('__your_time__'),
-            child: _buildYourTimeCard(deviceCity, isDark),
-          );
-        }
-        final city = _cities[index - 1];
-        return KeyedSubtree(
-          key: ValueKey(city.name),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _buildClockCard(city, isDark),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildYourTimeCard(WorldClockCity city, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xff343438), Color(0xff535358)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6)),
-        ],
-      ),
-      child: ValueListenableBuilder<DateTime>(
-        valueListenable: _nowNotifier,
-        builder: (context, now, _) {
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * .68,
+              child: Column(
                 children: [
-                  Text('Your Time', style: AppTextStyles.googleSans(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.8))),
-                  const SizedBox(height: 4),
-                  Text(city.name, style: AppTextStyles.googleSans(fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
+                  TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'Search countries',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (s) =>
+                        update(() => query = s.trim().toLowerCase()),
+                  ),
+                  Expanded(
+                    child: available.isEmpty
+                        ? const Center(child: Text('No matching countries'))
+                        : ListView.builder(
+                            itemCount: available.length,
+                            itemBuilder: (context, i) => ListTile(
+                              title: Text(countries[available[i]]!.$1),
+                              trailing: const Icon(Icons.add),
+                              onTap: () => Navigator.pop(context, available[i]),
+                            ),
+                          ),
+                  ),
                 ],
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(_formatTime(now), style: AppTextStyles.googleSans(fontSize: 32, fontWeight: FontWeight.w800, color: Colors.white)),
-                  Text(_getUtcLabel(city.offset), style: AppTextStyles.googleSans(fontSize: 12, color: Colors.white70)),
-                ],
-              ),
-            ],
+            ),
           );
         },
       ),
     );
+    if (!mounted || result == null) return;
+    setState(() => codes.add(result));
+    await _save();
   }
 
-  Widget _buildClockCard(WorldClockCity city, bool isDark) {
-    return Dismissible(
-      key: Key(city.name),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => _removeCity(city),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
-        decoration: BoxDecoration(
-          color: const Color(0xFFAD554A),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Icon(Icons.delete_rounded, color: Colors.white, size: 24),
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 2)),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ValueListenableBuilder<DateTime>(
-                    valueListenable: _nowNotifier,
-                    builder: (context, now, _) => Text(
-                      _getUtcLabel(_getCurrentOffset(city, now)),
-                      style: AppTextStyles.googleSans(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(city.name, style: AppTextStyles.googleSans(fontSize: 18, fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ),
-            ValueListenableBuilder<DateTime>(
-              valueListenable: _nowNotifier,
-              builder: (context, now, _) {
-                final time = _getCityTime(city, now);
-                return Text(_isDaytime(time) ? '\u2600' : '\u263E', style: const TextStyle(fontSize: 18));
-              },
-            ),
-            const SizedBox(width: 16),
-            ValueListenableBuilder<DateTime>(
-              valueListenable: _nowNotifier,
-              builder: (context, now, _) => Text(
-                _formatTime(_getCityTime(city, now)),
-                style: AppTextStyles.googleSans(fontSize: 28, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  String offset(DateTime date) {
+    final m = date.timeZoneOffset.inMinutes;
+    return "UTC${m < 0 ? '-' : '+'}${m.abs() ~/ 60}:${(m.abs() % 60).toString().padLeft(2, '0')}";
   }
 
-  Widget _buildSearchResults(bool isDark) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: TextField(
-            controller: _searchController,
-            autofocus: true,
-            onChanged: _searchCities,
-            style: AppTextStyles.googleSans(fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Search cities...',
-              hintStyle: AppTextStyles.googleSans(color: Colors.grey),
-              prefixIcon: const Icon(Icons.search_rounded, color: Colors.grey),
-              suffixIcon: GestureDetector(
-                onTap: () {
-                  _searchController.clear();
-                  setState(() { _searchResults = []; _isSearching = false; });
-                },
-                child: const Icon(Icons.close_rounded, color: Colors.grey),
-              ),
-              filled: true,
-              fillColor: Theme.of(context).colorScheme.surface,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            ),
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final format = military ? DateFormat.Hm() : DateFormat.jm();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('World Time'),
+        actions: [
+          TextButton(
+            onPressed: !ready
+                ? null
+                : () {
+                    setState(() => military = !military);
+                    prefs.setBool('world_clock_24h', military);
+                  },
+            child: Text(military ? '24h' : '12h'),
           ),
-        ),
-        Expanded(
-          child: _searchResults.isEmpty
-              ? Center(
-                  child: Text(
-                    'No cities found',
-                    style: AppTextStyles.googleSans(color: Colors.grey, fontSize: 14),
-                  ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_searchController.text.isEmpty) ...[
+          IconButton(
+            tooltip: 'Add country',
+            icon: const Icon(Icons.add_rounded),
+            onPressed: ready ? _add : null,
+          ),
+        ],
+      ),
+      body: !ready
+          ? const Center(child: CircularProgressIndicator())
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+              itemCount: codes.length + 1,
+              itemBuilder: (context, i) {
+                if (i == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Card(
+                        color: colors.primary,
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Your time',
+                                style: TextStyle(color: colors.onPrimary),
+                              ),
+                              FittedBox(
+                                child: Text(
+                                  format.format(now),
+                                  style: theme.textTheme.displaySmall?.copyWith(
+                                    color: colors.onPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${DateFormat.MMMEd().format(now)}  /  ${offset(now)}',
+                                style: TextStyle(color: colors.onPrimary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(28, 8, 20, 4),
+                        padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
                         child: Text(
-                          'Suggestions',
-                          style: AppTextStyles.googleSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey,
+                          'Capital time for countries with multiple zones',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ),
                     ],
-                    Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: _searchResults.length,
-                        itemBuilder: (context, i) {
-                          final city = _searchResults[i];
-                          final alreadyAdded = _cities.any((c) => c.name == city.name);
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            title: Text(city.name, style: AppTextStyles.googleSans(fontWeight: FontWeight.w600)),
-                            subtitle: Text(city.timezone, style: AppTextStyles.googleSans(fontSize: 12, color: Colors.grey)),
-                            trailing: alreadyAdded
-                                ? Icon(Icons.check_rounded, color: Colors.grey.shade400, size: 20)
-                                : Icon(Icons.add_circle_outline_rounded, color: Theme.of(context).colorScheme.onSurface, size: 22),
-                            onTap: alreadyAdded ? null : () => _addCity(city),
-                          );
-                        },
+                  );
+                }
+                final code = codes[i - 1];
+                final (name, zone) = countries[code]!;
+                final time = tz.TZDateTime.from(now, tz.getLocation(zone));
+                return Dismissible(
+                  key: ValueKey(code),
+                  direction: DismissDirection.endToStart,
+                  onDismissed: (_) {
+                    setState(() => codes.remove(code));
+                    _save();
+                  },
+                  background: Align(
+                    alignment: Alignment.centerRight,
+                    child: Icon(Icons.delete_outline, color: colors.error),
+                  ),
+                  child: Card(
+                    margin: const EdgeInsets.only(top: 9),
+                    child: Padding(
+                      padding: const EdgeInsets.all(17),
+                      child: Row(
+                        children: [
+                          Icon(
+                            time.hour >= 6 && time.hour < 18
+                                ? Icons.wb_sunny_outlined
+                                : Icons.nightlight_outlined,
+                            size: 18,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 6,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(name, style: theme.textTheme.titleMedium),
+                                Text(
+                                  offset(time),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            flex: 5,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  FittedBox(
+                                    child: Text(
+                                      format.format(time),
+                                      style: theme.textTheme.titleLarge,
+                                    ),
+                                  ),
+                                  Text(
+                                    DateFormat.MMMEd().format(time),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-        ),
-      ],
+                  ),
+                );
+              },
+            ),
     );
-  }
-
-  void _showAddCitySheet() {
-    _searchController.clear();
-    setState(() {
-      _isSearching = true;
-      _searchResults = List<WorldClockCity>.from(_defaultCities);
-    });
   }
 }

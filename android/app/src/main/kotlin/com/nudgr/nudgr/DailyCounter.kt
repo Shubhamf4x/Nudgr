@@ -1,10 +1,12 @@
 package com.nudgr.nudgr
 
 internal object DailyCounter {
-    fun advance(steps: Int, previous: Int, reading: Int, sameDay: Boolean): Int {
-        if (!sameDay) return 0
-        if (previous < 0) return steps
-        val delta = if (reading >= previous) reading - previous else reading
-        return steps + delta
+    fun baseline(previous: Int?, sameDay: Boolean, savedBoot: Int?, boot: Int): Int = when {
+        !sameDay || previous == null || previous < 0 -> -1
+        savedBoot != null && savedBoot != boot -> 0
+        else -> previous
     }
+
+    fun delta(previous: Int, reading: Int): Int =
+        if (previous < 0 || reading <= previous) 0 else reading - previous
 }

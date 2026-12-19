@@ -32,7 +32,8 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "isSensorAvailable" -> {
                     result.success(packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_STEP_COUNTER) ||
-                        sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null)
+                        sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null ||
+                        sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null)
                 }
                 "requestActivityPermission" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

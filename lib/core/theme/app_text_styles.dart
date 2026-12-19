@@ -31,7 +31,7 @@ class AppTextStyles {
       color: color,
       height: height,
       decoration: decoration,
-      letterSpacing: letterSpacing,
+      letterSpacing: letterSpacing ?? ((fontSize ?? 14) >= 20 ? -.65 : -.1),
     );
   }
 
