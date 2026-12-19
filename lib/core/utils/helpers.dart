@@ -42,7 +42,7 @@ class Helpers {
   }
 
   static String formatTimer(Duration duration) {
-    final minutes = duration.inMinutes.remainder(60);
+    final minutes = duration.inMinutes;
     final seconds = duration.inSeconds.remainder(60);
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }

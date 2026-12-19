@@ -7,6 +7,15 @@ import '../../core/constants/app_constants.dart';
 import '../../core/services/database_service.dart';
 import '../../core/services/sync_service.dart';
 
+enum FocusMode {
+  focus('Focus'),
+  shortBreak('Short break'),
+  longBreak('Long break');
+
+  const FocusMode(this.label);
+  final String label;
+}
+
 enum FocusStatus { idle, running, paused, breakTime }
 
 class FocusState {
@@ -145,14 +154,23 @@ class FocusProvider extends ChangeNotifier {
   }
 
   DateTime? _deadline;
-  bool _breakPhase = false;
-  bool get isBreak => _breakPhase;
-  void start({bool asBreak = false}) {
-    _begin(asBreak ? _state.shortBreak : _state.focusDuration, asBreak);
+  FocusMode _mode = FocusMode.focus;
+  FocusMode get mode => _mode;
+  bool get isBreak => _mode != FocusMode.focus;
+  int get minutes => switch (_mode) {
+    FocusMode.focus => _state.focusDuration,
+    FocusMode.shortBreak => _state.shortBreak,
+    FocusMode.longBreak => _state.longBreak,
+  };
+
+  void selectMode(FocusMode mode) {
+    if (_state.status != FocusStatus.idle || mode == _mode) return;
+    _mode = mode;
+    notifyListeners();
   }
 
-  void _begin(int minutes, bool isBreak) {
-    _breakPhase = isBreak;
+  void start({bool asBreak = false}) {
+    if (asBreak) _mode = FocusMode.shortBreak;
     _state = _state.copyWith(
       totalSeconds: minutes * 60,
       remainingSeconds: minutes * 60,
@@ -162,7 +180,7 @@ class FocusProvider extends ChangeNotifier {
 
   void resume() {
     _state = _state.copyWith(
-      status: _breakPhase ? FocusStatus.breakTime : FocusStatus.running,
+      status: isBreak ? FocusStatus.breakTime : FocusStatus.running,
     );
     _deadline = _now().add(Duration(seconds: _state.remainingSeconds));
     _timer?.cancel();
@@ -180,7 +198,7 @@ class FocusProvider extends ChangeNotifier {
       _state = _state.copyWith(remainingSeconds: 0);
       final deadline = _deadline!;
       _finish(completed: true);
-      if (_breakPhase && _deadline != null) {
+      if (isBreak && _deadline != null) {
         _deadline = deadline.add(Duration(seconds: _state.totalSeconds));
         refresh();
       }
@@ -204,7 +222,7 @@ class FocusProvider extends ChangeNotifier {
   }
 
   void stop() {
-    if (!_breakPhase && _state.status != FocusStatus.idle) {
+    if (!isBreak && _state.status != FocusStatus.idle) {
       final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
       if (elapsed > 0) _saveSession(actualMinutes: elapsed, completed: false);
     }
@@ -214,7 +232,7 @@ class FocusProvider extends ChangeNotifier {
   void _idle() {
     _timer?.cancel();
     _deadline = null;
-    _breakPhase = false;
+    _mode = FocusMode.focus;
     _state = _state.copyWith(
       status: FocusStatus.idle,
       totalSeconds: 0,
@@ -223,9 +241,16 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void skip() => _finish(completed: false);
+  void skip() {
+    if (_state.status == FocusStatus.idle) {
+      selectMode(isBreak ? FocusMode.focus : FocusMode.shortBreak);
+      return;
+    }
+    _finish(completed: false);
+  }
+
   void _finish({required bool completed}) {
-    if (_breakPhase || _state.status == FocusStatus.idle) {
+    if (isBreak || _state.status == FocusStatus.idle) {
       _idle();
       return;
     }
@@ -239,7 +264,8 @@ class FocusProvider extends ChangeNotifier {
         currentSession: long ? 1 : _state.currentSession + 1,
       );
     }
-    _begin(long ? _state.longBreak : _state.shortBreak, true);
+    _mode = long ? FocusMode.longBreak : FocusMode.shortBreak;
+    start();
   }
 
   void _saveSession({required int actualMinutes, required bool completed}) {

@@ -26,8 +26,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
     _OnboardingPage(
       icon: Icons.timer_outlined,
-      iconColor: Color(0xFF597964),
-      iconBgColor: Color(0xFFDDE6D8),
+      iconColor: Color(0xff37373b),
+      iconBgColor: Color(0xffeaeaec),
       title: 'Focus deeply',
       description: 'Pomodoro sessions with ambient soundscapes \u2014 brown noise, rain, waves and more.',
     ),
@@ -40,8 +40,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
     _OnboardingPage(
       icon: Icons.restaurant_outlined,
-      iconColor: Color(0xFF687E7D),
-      iconBgColor: Color(0xFFDCE4E1),
+      iconColor: Color(0xff575e74),
+      iconBgColor: Color(0xffe2e4ed),
       title: 'Track your macros',
       description: 'Log food and see your daily calories, protein, carbs and fat.',
     ),

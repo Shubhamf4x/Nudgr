@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:nudgr/core/utils/helpers.dart';
 
 import 'package:nudgr/core/services/profile_photo.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -98,6 +99,27 @@ void main() {
       expect(focus.state.sessions.length, 1);
     },
   );
+  test('long breaks keep their duration across pause and skip', () {
+    final focus = FocusProvider();
+    addTearDown(focus.dispose);
+    focus.selectMode(FocusMode.longBreak);
+    focus.setDurations(longBreak: 18);
+    focus.start();
+    expect(focus.state.remainingSeconds, 1080);
+    focus.pause();
+    focus.selectMode(FocusMode.shortBreak);
+    expect(focus.mode, FocusMode.longBreak);
+    focus.resume();
+    focus.skip();
+    expect(focus.mode, FocusMode.focus);
+    expect(focus.state.sessions, isEmpty);
+    expect(focus.state.currentSession, 1);
+  });
+
+  test('timer keeps the full minute count beyond an hour', () {
+    expect(Helpers.formatTimer(const Duration(minutes: 90, seconds: 7)), '90:07');
+  });
+
   test('recurring due alert moves to the next calendar day', () {
     final next = task('x').nextOccurrence('next')!;
     expect(next.dueTime, DateTime(2026, 12, 1, 9));

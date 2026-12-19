@@ -282,9 +282,9 @@ class _WorldClockScreenState extends State<WorldClockScreen> {
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF596F5E).withValues(alpha: 0.4)),
+                    border: Border.all(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4)),
                   ),
-                  child: const Center(child: Icon(Icons.add_rounded, size: 20, color: Color(0xFF596F5E))),
+                  child: Center(child: Icon(Icons.add_rounded, size: 20, color: Theme.of(context).colorScheme.onSurface)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -295,11 +295,11 @@ class _WorldClockScreenState extends State<WorldClockScreen> {
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF596F5E).withValues(alpha: 0.3)),
+                    border: Border.all(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3)),
                   ),
                   child: Text(
                     _is24Hour ? '24h' : '12h',
-                    style: AppTextStyles.googleSans(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF596F5E)),
+                    style: AppTextStyles.googleSans(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
                   ),
                 ),
               ),
@@ -349,13 +349,13 @@ class _WorldClockScreenState extends State<WorldClockScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF596F5E), Color(0xFF84947F)],
+          colors: [Color(0xff343438), Color(0xff535358)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-          BoxShadow(color: const Color(0xFF596F5E).withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6)),
+          BoxShadow(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6)),
         ],
       ),
       child: ValueListenableBuilder<DateTime>(
@@ -513,7 +513,7 @@ class _WorldClockScreenState extends State<WorldClockScreen> {
                             subtitle: Text(city.timezone, style: AppTextStyles.googleSans(fontSize: 12, color: Colors.grey)),
                             trailing: alreadyAdded
                                 ? Icon(Icons.check_rounded, color: Colors.grey.shade400, size: 20)
-                                : const Icon(Icons.add_circle_outline_rounded, color: Color(0xFF596F5E), size: 22),
+                                : Icon(Icons.add_circle_outline_rounded, color: Theme.of(context).colorScheme.onSurface, size: 22),
                             onTap: alreadyAdded ? null : () => _addCity(city),
                           );
                         },

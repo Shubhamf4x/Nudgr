@@ -100,7 +100,7 @@ class _NutritionSummaryState extends State<NutritionSummary> {
     final macros = [
       ('Carbs', total((e) => e.carbs), const Color(0xffb57a19)),
       ('Fat', total((e) => e.fat), const Color(0xffcd5843)),
-      ('Protein', total((e) => e.protein), const Color(0xff21877e)),
+      ('Protein', total((e) => e.protein), const Color(0xff6864b2)),
     ];
     return Card(
       margin: EdgeInsets.zero,

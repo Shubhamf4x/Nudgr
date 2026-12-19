@@ -290,14 +290,14 @@ class _StepsScreenState extends State<StepsScreen> with SingleTickerProviderStat
               Icon(
                 provider.state.isTracking ? Icons.play_arrow_rounded : Icons.pause_rounded,
                 size: 16,
-                color: provider.state.isTracking ? Colors.green : Colors.orange,
+                color: provider.state.isTracking ? Theme.of(context).colorScheme.primary : Colors.orange,
               ),
               const SizedBox(width: 4),
               Text(
                 provider.state.isTracking ? 'Tracking active' : 'Tracking paused',
                 style: AppTextStyles.googleSans(
                   fontSize: 11,
-                  color: provider.state.isTracking ? Colors.green : Colors.orange,
+                  color: provider.state.isTracking ? Theme.of(context).colorScheme.primary : Colors.orange,
                 ),
               ),
               const SizedBox(width: 12),
