@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Request deletion of your Nudgr account and data, even without the app.">
+<meta name="referrer" content="no-referrer">
+<title>Delete your account · Nudgr</title>
+<link rel="icon" href="../assets/dove.png">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header><a class="brand" href="../"><img src="../assets/dove.png" alt="">Nudgr</a><nav aria-label="Site"><a href="../privacy/">Privacy</a><a aria-current="page" href="../delete-account/">Delete account</a></nav></header>
+<main><article>
+<h1>Delete your Nudgr account</h1>
+<p class="lead">You can request deletion without reinstalling Nudgr. Save anything you want to keep first. Deletion is permanent.</p>
+<section class="panel"><h2>Request full deletion</h2>
+<p>Enter the email you used to sign in. You can also use this form for privacy questions.</p>
+<form id="request" method="post">
+<label for="type">Request</label>
+<select id="type"><option value="delete">Delete my account and data</option><option value="access">Access my data</option><option value="correct">Correct my data</option><option value="privacy">Ask a privacy question</option></select>
+<label for="email">Account email</label>
+<input id="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required>
+<p><small>We use your email to verify and respond. This request does not delete anything automatically.</small></p>
+<button class="cta" disabled>Send request</button>
+<p role="status" aria-live="polite" id="status"></p>
+<noscript>Enable JavaScript to send a request.</noscript>
+</form><script src="../assets/request.js" defer></script>
+<p><small>We may ask you to confirm ownership. Never send passwords, verification codes or payment details.</small></p>
+</section>
+<h2>Delete from the app</h2>
+<ol><li>Open Nudgr and select <strong>Profile</strong> in the bottom bar.</li><li>Scroll to <strong>Delete account</strong> and confirm. Sign in again if asked.</li></ol>
+<p>This removes your sign-in and account records on that device. Use the request above for remaining cloud data, even if you already deleted your sign-in. Uninstalling alone does not delete your account.</p>
+<h2>What gets removed</h2>
+<p>Full deletion covers your Nudgr account, username, profile and photo, synced tasks, notes, categories, focus sessions, daily step totals, trial record and associated RevenueCat customer data.</p>
+<p>We can’t remotely erase offline copies on your devices. Clear Nudgr’s app storage on each device to remove local records such as meal logs. Manage backups through your device’s backup settings.</p>
+<h2>Timing and exceptions</h2>
+<p>We aim to complete verified requests within 30 days. Tax, fraud prevention or dispute records may be retained for the legally required period. Google Play maintains its own transaction history.</p>
+<h2>Cancel billing separately</h2>
+<p>Deleting your account ends your access. It does not cancel a subscription or issue a refund. Cancel any active plan in <a href="https://play.google.com/store/account/subscriptions">Google Play subscriptions</a> before requesting deletion.</p>
+</article></main>
+<footer><a href="../">© Nudgr</a><nav aria-label="Site"><a href="../privacy/">Privacy</a><a aria-current="page" href="../delete-account/">Delete account</a></nav></footer>
+</body></html>
