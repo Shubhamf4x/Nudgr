@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -91,7 +93,10 @@ class StepsProvider extends ChangeNotifier with WidgetsBindingObserver {
     await _stepsService.refresh();
     final sensor = await _stepsService.isSensorAvailable();
     final permission = await _stepsService.isActivityPermissionGranted();
-    final visible = !sensor || await _stepsService.notificationVisible();
+    final visible =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        !sensor ||
+        await _stepsService.notificationVisible();
     if (_disposed) return;
     notificationVisible = visible;
     final enabled = sensor && permission;

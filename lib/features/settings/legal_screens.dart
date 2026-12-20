@@ -39,20 +39,20 @@ const List<(String, List<String>)> _privacySections = [
     'Storage and sync',
     [
       'With Google sign-in, Nudgr syncs tasks, notes, categories, focus sessions, daily step totals and your profile photo. With email sign-in, activity records stay on your device.',
-      'Meal logs, nutrition targets, hourly steps and active minutes stay in app storage. Android backups may include local records. Your theme stays on this installation.',
+      'Meal logs, nutrition targets, hourly steps and active minutes stay in app storage. Device backups may include local records. Your theme stays on this installation.',
     ],
   ),
   (
     'Permissions',
     [
-      'Physical activity access lets Nudgr count steps in the background, including while your screen is locked. Tracking starts automatically once you grant access. You can revoke access in Android settings. Notifications show progress and reminders.',
-      'Camera and photo access let you choose a profile picture. Manage permissions in Android settings.',
+      'With permission, Nudgr reads steps from your phone. Android shows ongoing progress. On iOS, Motion & Fitness updates your total when you return. You can revoke access in Settings.',
+      'Camera and photo access let you choose a profile picture. Manage permissions in device settings.',
     ],
   ),
   (
     'Other services',
     [
-      'Update checks contact GitHub. Firebase processes account and security information. Nudgr has no ads and does not sell personal data.',
+      'Android update checks contact GitHub. Firebase processes account and security information. Nudgr has no ads and does not sell personal data.',
     ],
   ),
   (

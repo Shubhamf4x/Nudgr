@@ -574,11 +574,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           );
         },
       ),
-      _MenuItem(
-        icon: Icons.download_rounded,
-        title: 'Check for updates',
-        onTap: _checkForUpdates,
-      ),
+      if (!Platform.isIOS)
+        _MenuItem(
+          icon: Icons.download_rounded,
+          title: 'Check for updates',
+          onTap: _checkForUpdates,
+        ),
       _MenuItem(
         icon: Icons.help_outline_rounded,
         title: 'About Nudgr',

@@ -2,6 +2,8 @@ import '../../shared/models/task_model.dart';
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -414,7 +416,7 @@ class NotificationService {
           ],
         ),
         content: Text(
-          'Nudgr needs notification access to send you task reminders, focus session alerts, and habit tracking nudges so you never miss what matters.',
+          'Allow Nudgr to send task reminders and step goal alerts.',
           style: AppTextStyles.googleSans(
             fontSize: 14,
             color: Theme.of(dialogContext).textTheme.bodySmall?.color,
@@ -452,7 +454,9 @@ class NotificationService {
     if (enable == true) {
       try {
         await Permission.notification.request();
-        await Permission.scheduleExactAlarm.request();
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          await Permission.scheduleExactAlarm.request();
+        }
       } catch (_) {}
     }
 

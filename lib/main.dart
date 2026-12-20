@@ -68,6 +68,9 @@ class _NudgrAppState extends State<NudgrApp> {
 
       try {
         await FirebaseAppCheck.instance.activate(
+          appleProvider: kDebugMode
+              ? AppleProvider.debug
+              : AppleProvider.deviceCheck,
           androidProvider: kDebugMode
               ? AndroidProvider.debug
               : AndroidProvider.playIntegrity,
