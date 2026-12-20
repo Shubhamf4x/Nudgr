@@ -3,6 +3,7 @@ import '../../core/theme/glass.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -142,12 +143,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (source == null) return;
 
-    final picked = await _picker.pickImage(
-      source: source,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
+    final XFile? picked;
+    try {
+      picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              source == ImageSource.camera
+                  ? 'Camera unavailable. Check camera access in Settings or choose a photo.'
+                  : 'Could not open photos. Check photo access in Settings.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (picked == null || !mounted) return;
 
     final cropped = await _cropImage(picked.path);
