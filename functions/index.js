@@ -21,3 +21,4 @@ exports.eraseDeletedAccount = functions
       });
     }
   });
+exports.playAccess = require('./billing').playAccess;

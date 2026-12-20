@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_text_styles.dart';
+import '../billing/play_access.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const _LegalScreen(
+    return _LegalScreen(
       title: 'Privacy Policy',
       lastUpdated: 'December 20, 2026',
-      sections: _privacySections,
+      sections: [
+        ..._privacySections,
+        if (playEdition)
+          (
+            'Google Play purchases',
+            [
+              'Google Play processes payments. Firebase stores your trial start and purchase reference for verification. Nudgr sends a pseudonymous account identifier to Play and does not collect card details.',
+            ],
+          ),
+      ],
     );
   }
 }
@@ -20,10 +30,21 @@ class TermsOfServiceScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _LegalScreen(
+    return _LegalScreen(
       title: 'Terms of Service',
       lastUpdated: 'December 20, 2026',
-      sections: _termsSections,
+      sections: [
+        ..._termsSections,
+        if (playEdition)
+          (
+            'Trial and billing',
+            [
+              'The Google Play edition includes seven days per account from first verified sign-in. No automatic charge follows. Afterward, choose a plan to continue. You can still view and copy local records.',
+              'Monthly and yearly subscriptions renew until canceled in Google Play. Lifetime is a one-time purchase for this account. Deleting your account ends access but does not cancel billing. Request refunds through Google Play.',
+              'An internet connection is required for activation and at least once every 24 hours for verification.',
+            ],
+          ),
+      ],
     );
   }
 }
@@ -52,7 +73,7 @@ const List<(String, List<String>)> _privacySections = [
   (
     'Other services',
     [
-      'Android update checks contact GitHub. Firebase processes account and security information. Nudgr has no ads and does not sell personal data.',
+      'The GitHub edition checks GitHub for updates. Firebase processes account and security information. Nudgr has no ads and does not sell personal data.',
     ],
   ),
   (

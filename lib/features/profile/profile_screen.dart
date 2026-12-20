@@ -1,3 +1,4 @@
+import '../billing/play_access.dart';
 import '../../core/theme/glass.dart';
 
 import 'dart:io';
@@ -251,8 +252,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         context: context,
                         builder: (dialog) => AlertDialog(
                           title: const Text('Delete account?'),
-                          content: const Text(
-                            'This permanently deletes your account and its saved data.',
+                          content: Text(
+                            playEdition
+                                ? 'Cancel any Google Play subscription first. Deleting your account permanently removes your data and access, but does not stop billing.'
+                                : 'This permanently deletes your account and its saved data.',
                           ),
                           actions: [
                             TextButton(
@@ -592,7 +595,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           );
         },
       ),
-      if (!Platform.isIOS)
+      if (!Platform.isIOS && !playEdition)
         _MenuItem(
           icon: Icons.download_rounded,
           title: 'Check for updates',
