@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../shared/providers/theme_provider.dart';
 import '../auth/auth_provider.dart';
+import '../billing/play_access.dart';
+import '../billing/plan_screen.dart';
 import 'appearance_screen.dart';
 import 'legal_screens.dart';
 
@@ -38,6 +40,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildSection('Account', [
+              if (playEdition)
+                _buildListTile(
+                  icon: Icons.credit_card_rounded,
+                  title: 'Your plan',
+                  subtitle: planLabel(context.watch<PlayAccess>().access),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PlanScreen()),
+                  ),
+                ),
               _buildListTile(
                 icon: Icons.person_outline_rounded,
                 title: 'Edit Profile',

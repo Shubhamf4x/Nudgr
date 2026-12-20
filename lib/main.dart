@@ -19,6 +19,8 @@ import 'core/services/steps_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/sync_service.dart';
 import 'features/auth/auth_provider.dart';
+import 'features/billing/play_access.dart';
+import 'features/billing/plan_screen.dart';
 import 'features/home/home_provider.dart';
 import 'features/tasks/tasks_provider.dart';
 import 'features/notes/notes_provider.dart';
@@ -148,6 +150,10 @@ class _NudgrAppState extends State<NudgrApp> {
           ),
           ChangeNotifierProvider(create: (_) => SyncProvider()..startPolling()),
           ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          if (playEdition && authProvider.isAuthenticated)
+            ChangeNotifierProvider(
+              create: (_) => PlayAccess(authProvider.user!.id, _preferences),
+            ),
           ChangeNotifierProvider(create: (_) => HomeProvider()),
           ChangeNotifierProvider(create: (_) => TasksProvider()..loadData()),
           ChangeNotifierProvider(create: (_) => NotesProvider()),
@@ -162,8 +168,14 @@ class _NudgrAppState extends State<NudgrApp> {
           builder: (context, themeProvider, _) {
             return MaterialApp(
               themeAnimationDuration: Duration.zero,
-              builder: (context, child) =>
-                  ThemeBackdrop(child: AppTextStyles.scaleText(context, child)),
+              builder: (context, child) => ThemeBackdrop(
+                child: AppTextStyles.scaleText(
+                  context,
+                  playEdition && authProvider.isAuthenticated
+                      ? AccessGate(child: child!)
+                      : child,
+                ),
+              ),
               title: 'Nudgr',
               debugShowCheckedModeBanner: false,
               theme: themeProvider.theme,

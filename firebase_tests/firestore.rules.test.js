@@ -440,3 +440,14 @@ describe('reinstall sync', () => {
     if ((await ref.get()).data().customAvatar.jpeg !== null) throw Error('Photo not removed');
   });
 });
+
+it('keeps Play receipts and trial dates private even from the account owner', async () => {
+  const path = 'users/' + UID_A + '/privateBilling/play';
+  await testEnv.withSecurityRulesDisabled(ctx => ctx.firestore().doc(path).set({started: 1000}));
+  for (const user of [UID_A, UID_B, null]) {
+    const ref = authedDb(user).doc(path);
+    await assertFails(ref.get());
+    await assertFails(ref.set({started: 2000}));
+    await assertFails(ref.delete());
+  }
+});
