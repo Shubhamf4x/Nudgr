@@ -43,8 +43,10 @@ class _StepsScreenState extends State<StepsScreen> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Allow step counting?'),
-        content: const Text(
-          'To count steps while your phone is locked, allow Physical activity in Android app permissions.',
+        content: Text(
+          Theme.of(context).platform == TargetPlatform.iOS
+              ? 'Allow Motion & Fitness in Settings to count steps on this iPhone.'
+              : 'To count steps while your phone is locked, allow Physical activity in Android app permissions.',
         ),
         actions: [
           TextButton(
@@ -291,7 +293,9 @@ class _StepsScreenState extends State<StepsScreen> {
                 StepStreak(day: day, loggedDays: loggedDays),
                 const SizedBox(height: 10),
                 Text(
-                  'Distance and calories are estimates. Active minutes count minutes with recorded steps.',
+                  Theme.of(context).platform == TargetPlatform.iOS
+                      ? 'Distance, calories and active minutes are estimates. Motion & Fitness refreshes steps when you return.'
+                      : 'Distance and calories are estimates. Active minutes count minutes with recorded steps.',
                   style: small,
                 ),
                 if (!live && record == null)

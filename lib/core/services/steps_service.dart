@@ -73,7 +73,7 @@ class StepsService {
           values[0] as int,
           values[1] as int,
           values.length > 2 ? values[2] as String : _todayKey(),
-          values.length > 3 ? values[3] as int : null,
+          values.length > 3 ? values[3] as int? : null,
           values.length > 4 ? (values[4] as List).cast<int>() : const [],
         );
       } else if (call.method == 'trackingUnavailable') {
