@@ -1,6 +1,6 @@
 # Nudgr
 
-Plan tasks, take notes, run focus sessions, and track steps and nutrition in one Android app.
+Plan tasks, take notes, run focus sessions, and track steps and nutrition in one app. Android builds are available now. The iOS version is in development.
 
 [Download Nudgr for Android](https://github.com/Shubhamf4x/Nudgr/releases/latest)
 
@@ -25,5 +25,20 @@ Built with Flutter and Firebase. To run a development copy, place your Firebase 
 flutter pub get
 flutter run
 ```
+
+### iOS 15 and later
+
+On a Mac with Xcode, Flutter and CocoaPods, place the Firebase iOS configuration in `ios/Runner/GoogleService-Info.plist`. Use the same Firebase project as Android and the bundle ID `com.nudgr.nudgr`. Run these commands from the repository root.
+
+```sh
+sh ios/configure.sh
+flutter pub get
+flutter build ios --simulator --debug
+open ios/Runner.xcworkspace
+```
+
+Select the Runner target and your Apple signing team for a physical iPhone. Register the app for DeviceCheck in Firebase before enforcing App Check. Keep the plist and generated GoogleSignIn.xcconfig local. The iOS GitHub workflow uses placeholder values to check compilation only.
+
+Verify Google and password sign-in, cross-device sync, reminders, photo selection and cropping on a device. Allow Motion & Fitness and walk with the phone locked. Reopen Nudgr to refresh the daily total. Core Motion supplies recent totals and, when available, pace for estimated active minutes. The ongoing notification and hourly breakdown are Android features.
 
 All rights reserved © 2026 woods.

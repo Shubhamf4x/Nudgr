@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -132,10 +133,13 @@ class StepsService {
         'steps': getTodayRecord()?.stepCount ?? 0,
         'date': _todayKey(),
         'goal': goal,
+        if (defaultTargetPlatform == TargetPlatform.iOS)
+          'lastTrackedDay': _prefs?.getString('iosLastStepDay'),
       });
 
   Future<void> stopForegroundTracking() async {
     try {
+      await _prefs?.remove('iosLastStepDay');
       await _channel.invokeMethod('stopForegroundTracking');
       await refresh();
     } catch (_) {}
@@ -235,6 +239,11 @@ class StepsService {
       lastUpdated: DateTime.now(),
     );
 
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        todayKey == _todayKey() &&
+        _prefs?.getString('iosLastStepDay') != todayKey) {
+      _prefs?.setString('iosLastStepDay', todayKey);
+    }
     if (previous == record) return;
     if (index >= 0) {
       history[index] = record;
@@ -281,6 +290,7 @@ class StepsService {
     _historyJson = null;
     _history = const [];
     await _prefs?.remove('step_history');
+    await _prefs?.remove('iosLastStepDay');
     await _prefs?.remove('step_goal_notification_date');
     _todayCache = null;
     _cacheDate = '';

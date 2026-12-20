@@ -55,7 +55,7 @@ private final class StepBridge {
         DispatchQueue.main.async { result(CMPedometer.authorizationStatus() == .authorized) }
       }
     case "startForegroundTracking":
-      start()
+      start(previousDay: (call.arguments as? [String: Any])?["lastTrackedDay"] as? String)
       result(nil)
     case "stopForegroundTracking":
       stop()
@@ -73,6 +73,15 @@ private final class StepBridge {
     }
   }
 
+  private func send(_ data: CMPedometerData, day: String) {
+    var reading: [Any] = [data.numberOfSteps, data.numberOfSteps, day]
+    if let pace = data.averageActivePace?.doubleValue, let distance = data.distance?.doubleValue {
+      let minutes = pace * distance / 60
+      if minutes.isFinite && (0...1500).contains(minutes) { reading.append(Int(minutes.rounded())) }
+    }
+    self.channel.invokeMethod("onDailySteps", arguments: reading)
+  }
+
   private func stop() {
     generation += 1
     rollover?.invalidate()
@@ -80,7 +89,7 @@ private final class StepBridge {
     pedometer.stopUpdates()
   }
 
-  private func start() {
+  private func start(previousDay: String? = nil) {
     stop()
     guard CMPedometer.isStepCountingAvailable(), CMPedometer.authorizationStatus() == .authorized else {
       channel.invokeMethod("trackingUnavailable", arguments: nil)
@@ -92,23 +101,31 @@ private final class StepBridge {
     calendar.timeZone = .current
     formatter.timeZone = calendar.timeZone
     let midnight = calendar.startOfDay(for: now)
-    if let next = calendar.date(byAdding: .day, value: 1, to: midnight) {
-      rollover = Timer.scheduledTimer(withTimeInterval: max(1, next.timeIntervalSinceNow), repeats: false) { [weak self] _ in
-        self?.start()
+    let day = formatter.string(from: midnight)
+    if let previousDay = previousDay, let last = formatter.date(from: previousDay) {
+      for offset in 1...6 {
+        guard let from = calendar.date(byAdding: .day, value: -offset, to: midnight),
+              from >= last, let to = calendar.date(byAdding: .day, value: 1, to: from) else { break }
+        let key = formatter.string(from: from)
+        history.queryPedometerData(from: from, to: to) { [weak self] data, _ in
+          DispatchQueue.main.async {
+            guard let self = self, self.generation == token, let data = data else { return }
+            self.send(data, day: key)
+          }
+        }
       }
     }
-    let day = formatter.string(from: midnight)
+    if let next = calendar.date(byAdding: .day, value: 1, to: midnight) {
+      rollover = Timer.scheduledTimer(withTimeInterval: max(1, next.timeIntervalSinceNow), repeats: false) { [weak self] _ in
+        self?.start(previousDay: day)
+      }
+    }
     let receive: CMPedometerHandler = { [weak self] data, error in
       DispatchQueue.main.async {
         guard let self = self, token == self.generation else { return }
         guard self.formatter.string(from: Date()) == day else { self.start(); return }
         if let data = data {
-          var reading: [Any] = [data.numberOfSteps, data.numberOfSteps, day]
-          if let pace = data.averageActivePace?.doubleValue, let distance = data.distance?.doubleValue {
-            let minutes = pace * distance / 60
-            if minutes.isFinite && (0...1500).contains(minutes) { reading.append(Int(minutes.rounded())) }
-          }
-          self.channel.invokeMethod("onDailySteps", arguments: reading)
+          self.send(data, day: day)
         } else if error != nil && CMPedometer.authorizationStatus() != .authorized {
           self.channel.invokeMethod("trackingUnavailable", arguments: nil)
         }
