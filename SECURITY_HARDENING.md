@@ -6,7 +6,9 @@ Firebase Authentication handles email and Google sign-in. A local profile can re
 
 The Firestore rules restrict profiles to the owner. Private sync collections also require Google sign-in. The profile photo syncs through the profile document. This project does not use Cloud Storage. Its fallback rules deny client access.
 
-**Username privacy remains a limitation.** An exact username lookup returns the email and user ID before sign-in. Listing the collection is denied. Retiring this lookup requires a replacement sign-in flow, migration of existing clients and removal of the public mapping. Do not enable a stricter rule independently of that migration.
+Username sign-in resolves an exact, unique saved password profile locally. Firebase verifies the password and the app checks that the resulting ID matches the saved account. First sign-in on another device requires email or Google. Existing sessions retain their Firebase identity.
+
+Firestore denies listing username claims and reading another account’s claim. A signed-in user can check an unclaimed name. Older records may retain an email, accessible only to their owner and administrators. New claims contain only an owner ID and creation date. Deploy the rules after distributing the updated app. Older clients must use email or Google for fresh sign-ins once public lookup closes.
 
 The Android release requests Play Integrity for App Check. Verify the acceptance rate for GitHub installations before enabling enforcement. Client initialization alone does not enforce a backend policy.
 

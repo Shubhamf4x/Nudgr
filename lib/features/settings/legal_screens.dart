@@ -32,7 +32,7 @@ const List<(String, List<String>)> _privacySections = [
   (
     'Account',
     [
-      'Firebase handles sign-in. Nudgr stores your email, username and profile details. Anyone who knows your username can look up the associated email through the sign-in service.',
+      'Firebase handles sign-in. Nudgr stores your email, username and profile details. Username sign-in uses profiles saved on this device. On a new device, use email or Google.',
     ],
   ),
   (

@@ -1,7 +1,7 @@
 name: nudgr
 description: "Nudgr - All-in-one productivity and nutrition tracking application"
 publish_to: 'none'
-version: 1.6.1+36010
+version: 1.6.2+40011
 
 environment:
   sdk: ^3.13.0

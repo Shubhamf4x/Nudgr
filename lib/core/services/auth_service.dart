@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../shared/models/user_model.dart';
 import '../utils/validators.dart';
 
+class _StaleAlias implements Exception {}
+
 class AuthService {
   static AuthService? _instance;
   static SharedPreferences? _prefs;
@@ -76,8 +78,29 @@ class AuthService {
     }
   }
 
-  bool _isEmail(String input) {
-    return input.contains('@') && input.contains('.');
+  static ({String uid, String email})? savedLogin(
+    String input,
+    List<Map<String, dynamic>> accounts,
+  ) {
+    final key = input.trim().toLowerCase();
+    if (key.isEmpty || key.contains('@')) return null;
+    final matches = accounts.where(
+      (u) =>
+          u['isGoogleAccount'] != true &&
+          u['username'] is String &&
+          (u['username'] as String).toLowerCase() == key,
+    );
+    if (matches.length != 1) return null;
+    final account = matches.single;
+    final id = account['id'];
+    final email = account['email'];
+    if (id is! String ||
+        id.isEmpty ||
+        email is! String ||
+        !email.contains('@')) {
+      return null;
+    }
+    return (uid: id, email: email);
   }
 
   Future<UserModel> login({
@@ -85,17 +108,15 @@ class AuthService {
     required String password,
   }) async {
     final input = email.trim().toLowerCase();
-
-    String resolvedEmail = input;
-    if (!_isEmail(input)) {
-      try {
-        resolvedEmail = await _resolveUsernameToEmail(input);
-      } on TimeoutException {
-        throw Exception('Network timeout. Please check your connection.');
-      } catch (e) {
-        throw Exception('No account found with this username');
-      }
+    final saved = input.contains('@')
+        ? null
+        : savedLogin(input, _getRegisteredUsers());
+    if (!input.contains('@') && saved == null) {
+      throw Exception(
+        'Use your account email on this device, or continue with Google.',
+      );
     }
+    final resolvedEmail = saved?.email ?? input;
 
     try {
       final userCredential = await _firebaseAuth
@@ -103,7 +124,13 @@ class AuthService {
           .timeout(const Duration(seconds: 15));
       final fbUser = userCredential.user;
       if (fbUser == null) throw Exception('Firebase sign in failed');
-      return _handleFirebaseLogin(fbUser, resolvedEmail);
+      if (saved != null && saved.uid != fbUser.uid) {
+        await _firebaseAuth.signOut();
+        throw _StaleAlias();
+      }
+      return await _handleFirebaseLogin(fbUser, resolvedEmail);
+    } on _StaleAlias {
+      throw Exception('Please sign in with your account email.');
     } on TimeoutException {
       throw Exception(
         'Network timeout. Please check your connection and try again.',
@@ -121,7 +148,7 @@ class AuthService {
     }
   }
 
-  UserModel _handleFirebaseLogin(fb.User fbUser, String email) {
+  Future<UserModel> _handleFirebaseLogin(fb.User fbUser, String email) async {
     final users = _getRegisteredUsers();
     int existingIndex = -1;
     for (int i = 0; i < users.length; i++) {
@@ -144,8 +171,25 @@ class AuthService {
       _saveRegisteredUsers(users);
     } else {
       final now = DateTime.now().toIso8601String();
-      final displayName = fbUser.displayName ?? email.split('@').first;
-      final username = InputValidators.sanitizeUsername(displayName);
+      Map<String, dynamic>? profile;
+      try {
+        final snapshot = await _usersRef
+            .doc(fbUser.uid)
+            .get()
+            .timeout(const Duration(seconds: 3));
+        profile = snapshot.data() as Map<String, dynamic>?;
+      } on FirebaseException {
+        profile = null;
+      } on TimeoutException {
+        profile = null;
+      }
+      final displayName =
+          profile?['displayName'] as String? ??
+          fbUser.displayName ??
+          email.split('@').first;
+      final username =
+          profile?['username'] as String? ??
+          InputValidators.sanitizeUsername(displayName);
       userData = <String, dynamic>{
         'id': fbUser.uid,
         'email': fbUser.email ?? email,
@@ -179,19 +223,6 @@ class AuthService {
     return userModel;
   }
 
-  Future<String> _resolveUsernameToEmail(String username) async {
-    final normalizedUsername = InputValidators.sanitizeUsername(username);
-    final doc = await _usernamesRef
-        .doc(normalizedUsername)
-        .get()
-        .timeout(const Duration(seconds: 3));
-    if (!doc.exists) {
-      throw Exception('No account found with this username');
-    }
-    final data = doc.data() as Map<String, dynamic>;
-    return data['email'] as String;
-  }
-
   Future<UserModel> register({
     required String email,
     required String password,
@@ -202,18 +233,6 @@ class AuthService {
     final finalUsername = InputValidators.sanitizeUsername(
       (username != null && username.isNotEmpty) ? username : displayName,
     );
-
-    try {
-      final usernameDoc = await _usernamesRef
-          .doc(finalUsername)
-          .get()
-          .timeout(const Duration(seconds: 3));
-      if (usernameDoc.exists) {
-        throw Exception('Username already taken');
-      }
-    } catch (e) {
-      if (e.toString().contains('Username already taken')) rethrow;
-    }
 
     fb.User? fbUser;
     try {
@@ -273,7 +292,7 @@ class AuthService {
     _explicitLogout = false;
     _prefs!.setString('current_user', jsonEncode(userModel.toJson()));
 
-    _syncUsernameMapping(finalUsername, normalizedEmail, fbUser.uid);
+    unawaited(_savePrivateClaim(finalUsername, fbUser.uid));
     _syncUserToFirestore(userData);
 
     return userModel;
@@ -422,18 +441,16 @@ class AuthService {
     }
   }
 
-  Future<void> _syncUsernameMapping(
-    String username,
-    String email,
-    String uid,
-  ) async {
+  Future<void> _savePrivateClaim(String username, String uid) async {
+    if (username.isEmpty) return;
     try {
       await _usernamesRef.doc(username).set({
-        'email': email,
         'uid': uid,
-        'createdAt': DateTime.now().toIso8601String(),
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
       });
-    } catch (_) {}
+    } on FirebaseException {
+      return;
+    }
   }
 
   Future<void> logout() async {
@@ -482,7 +499,6 @@ class AuthService {
         }
         tx.set(next, {
           'uid': previous.id,
-          'email': previous.email,
           'createdAt': DateTime.now().toUtc().toIso8601String(),
         });
         tx.set(
