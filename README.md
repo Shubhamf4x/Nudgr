@@ -15,6 +15,8 @@ Choose **arm64-v8a** for most phones, **armeabi-v7a** for older 32-bit ARM devic
 
 Google sign-in syncs tasks, notes, focus history, steps, and your profile across devices. Food logs and theme preferences stay on the device.
 
+On a new device, sign in with your existing email and password or Google account. You can also use a saved username on a familiar device.
+
 ## Development
 
 Built with Flutter and Firebase. To run a development copy, place your Firebase client configuration in `android/app/google-services.json` and run the following commands.

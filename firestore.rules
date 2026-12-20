@@ -233,15 +233,12 @@ service cloud.firestore {
     match /usernames/{username} {
       function validClaim() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        return data.keys().hasOnly(['uid', 'createdAt'])
           && data.uid == request.auth.uid
-          && data.email is string
-          && data.email.size() <= 320
-          && data.email.lower() == request.auth.token.email.lower()
           && isIsoTimestamp(data.createdAt);
       }
 
-      allow get: if true;
+      allow get: if isSignedIn() && (resource == null || resource.data.uid == request.auth.uid);
       allow create: if isSignedIn() && username.matches('^[a-zA-Z0-9._-]{1,64}$') && validClaim();
       allow update: if isSignedIn() && resource.data.uid == request.auth.uid && validClaim();
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;

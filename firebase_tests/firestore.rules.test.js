@@ -288,13 +288,31 @@ describe('focus sessions, categories', () => {
 });
 
 describe('username mapping usernames/{username}', () => {
-  it('unauthenticated can look up a username (needed by login flow)', async () => {
+  it('legacy claim is private and its owner can remove the email', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('usernames/alice').set({
         email: 'a@example.com', uid: UID_A, createdAt: '2026-01-01T00:00:00.000',
       });
     });
-    await assertSucceeds(authedDb(null).doc('usernames/alice').get());
+    for (const uid of [null, UID_B]) {
+      await assertFails(authedDb(uid).doc('usernames/alice').get());
+    }
+    const own = authedDb(UID_A, 'password').doc('usernames/alice');
+    await assertSucceeds(own.get());
+    await assertSucceeds(own.set({uid: UID_A, createdAt: '2026-01-01T00:00:00.000'}));
+    await assertFails(authedDb(UID_B).doc('usernames/alice').get());
+    await assertFails(authedDb(UID_B).doc('usernames/alice').delete());
+  });
+
+  it('only signed-in users can check an unclaimed name', async () => {
+    await assertFails(authedDb(null).doc('usernames/free').get());
+    await assertSucceeds(authedDb(UID_A).doc('usernames/free').get());
+  });
+
+  it('rejects email fields even for the owner', async () => {
+    await assertFails(authedDb(UID_A).doc('usernames/alice').set({
+      uid: UID_A, email: 'a@example.com', createdAt: '2026-01-01T00:00:00.000',
+    }));
   });
 
   it('denies username collection listing and mismatched claim emails', async () => {
@@ -309,7 +327,7 @@ describe('username mapping usernames/{username}', () => {
   it('authenticated user can claim a username mapped to own uid', async () => {
     await assertSucceeds(
       authedDb(UID_A).doc('usernames/alice').set({
-        email: 'a@example.com', uid: UID_A, createdAt: '2026-01-01T00:00:00.000',
+        uid: UID_A, createdAt: '2026-01-01T00:00:00.000',
       })
     );
   });
@@ -317,7 +335,7 @@ describe('username mapping usernames/{username}', () => {
   it('user cannot create a username mapping pointing at another uid', async () => {
     await assertFails(
       authedDb(UID_A).doc('usernames/bob').set({
-        email: 'b@example.com', uid: UID_B, createdAt: '2026-01-01T00:00:00.000',
+        uid: UID_B, createdAt: '2026-01-01T00:00:00.000',
       })
     );
   });
@@ -336,7 +354,7 @@ describe('username mapping usernames/{username}', () => {
   it('invalid username doc id is rejected on create', async () => {
     await assertFails(
       authedDb(UID_A).doc('usernames/has space').set({
-        email: 'a@example.com', uid: UID_A, createdAt: '2026-01-01T00:00:00.000',
+        uid: UID_A, createdAt: '2026-01-01T00:00:00.000',
       })
     );
   });

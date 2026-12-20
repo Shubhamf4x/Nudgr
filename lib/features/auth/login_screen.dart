@@ -116,7 +116,7 @@ class _LoginScreenState extends State<_LoginForm> {
                 const SizedBox(height: 8),
                 _buildTextField(
                   controller: _emailController,
-                  hint: 'you@example.com or username',
+                  hint: 'Email or saved username',
                   icon: Icons.person_outline_rounded,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
