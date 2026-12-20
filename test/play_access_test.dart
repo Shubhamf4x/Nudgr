@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudgr/features/billing/play_access.dart';
 import 'package:nudgr/features/billing/plan_screen.dart';
@@ -21,7 +21,7 @@ class _Play extends ChangeNotifier implements PlayAccess {
   @override
   String? get message => null;
   @override
-  Map<String, ProductDetails> get products => const {};
+  Map<String, Package> get products => const {};
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   void update(String kind) {

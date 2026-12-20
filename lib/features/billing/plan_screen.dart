@@ -122,7 +122,7 @@ class PlanScreen extends StatelessWidget {
                           subtitle: Text(
                             play.products[entry.key] == null
                                 ? 'Unavailable'
-                                : '${play.products[entry.key]!.price} ${entry.value.$4 == 'once' ? 'one time' : 'per ${entry.value.$4}'}',
+                                : '${play.products[entry.key]!.storeProduct.priceString} ${entry.value.$4 == 'once' ? 'one time' : 'per ${entry.value.$4}'}',
                           ),
                           trailing: const Icon(Icons.arrow_forward_rounded),
                           enabled:
@@ -157,8 +157,15 @@ class PlanScreen extends StatelessWidget {
                     onPressed: play.checking || play.busy
                         ? null
                         : () => play.refresh(restore: true),
-                    child: const Text('Retry and restore purchases'),
+                    child: const Text('Restore purchases'),
                   ),
+                  if (play.message != null)
+                    TextButton(
+                      onPressed: play.checking || play.busy
+                          ? null
+                          : () => play.refresh(),
+                      child: const Text('Retry'),
+                    ),
                   TextButton(
                     onPressed: () async {
                       final ok = await launchUrl(

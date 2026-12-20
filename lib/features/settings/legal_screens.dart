@@ -17,7 +17,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
           (
             'Google Play purchases',
             [
-              'Google Play processes payments. Firebase stores your trial start and purchase reference for verification. Nudgr sends a pseudonymous account identifier to Play and does not collect card details.',
+              'Google Play processes payments. Firebase stores your trial start and a random customer ID. RevenueCat uses this ID, purchase records and device information to verify and restore access. Nudgr does not collect card details.',
             ],
           ),
       ],

@@ -1,52 +1,56 @@
 # Nudgr on Google Play
 
-The signed Play edition requires a working verification service. Keep it on an internal track until the checks below pass. Ordinary Flutter builds, including GitHub downloads, remain free. No Apple setup is involved.
+Google Play handles payment. RevenueCat verifies purchases. Firebase Spark stores the trial start and a random customer ID. Billing uses no Cloud Functions. GitHub downloads remain free. Apple billing is disabled.
 
-## 1. Store account and signing
+## 1. Create the two accounts
 
-1. Enroll in [Google Play Console](https://play.google.com/console/signup), complete verification and set up a merchant payments profile. Create Nudgr as a free download with in-app purchases. The package is `com.nudgr.nudgr`.
-2. Before rolling out a build, configure [Play App Signing](https://developer.android.com/studio/publish/app-signing) with the existing Nudgr release signing key using Google's secure import process. A different app signing certificate prevents in-place upgrades from the current GitHub release. Keep the key and all passwords private. An upload key can be separate.
-3. Use the internal testing track. The two editions share a package and cannot be installed side by side. A store update over a GitHub installation switches it to the trial policy. Keep version codes above all previous APK variants and bundles.
-4. Add the Play app signing SHA-1 and SHA-256 in Firebase for Google sign-in and [App Check](https://firebase.google.com/docs/app-check/android/play-integrity-provider). Link Play Integrity to the Firebase project's Google Cloud project. Keep existing fingerprints. Avoid changing enforcement for the free edition.
+1. Enroll in [Play Console](https://play.google.com/console/signup), verify your identity and set up your merchant payments profile. Create Nudgr as a free download with in-app purchases. Use Android package `com.nudgr.nudgr`.
+2. Create a [RevenueCat account](https://app.revenuecat.com/signup) and a project called **Nudgr**. Under Apps & providers add a Google Play app with that package. Use the Google Play app for these steps, even if RevenueCat also creates a Test Store.
+3. Under **API keys** find the Google Play **public SDK key** beginning with `goog_`. This is the only key needed to build the app. Never put private service accounts, passwords or secret API keys in the app, chat or Git.
+4. Follow [RevenueCat’s Google Play credentials guide](https://www.revenuecat.com/docs/service-credentials/creating-play-service-credentials). Create a dedicated service account, grant the documented permissions for Nudgr and upload its private JSON directly to the RevenueCat dashboard. Store it outside the project. Check the credential status. Allow time for Google to activate it. Leave Firebase on Spark.
 
-## 2. Products
+## 2. Prepare the first internal build
 
-Create and activate these exact IDs and final India prices. Use one base plan per subscription. Enable only regions whose prices you have reviewed. The app uses Play's localized price and disables an INR product if it differs from this table.
+From the project root on Windows, run the following with the existing Android signing configuration and Firebase configuration installed. The helper prompts for the public SDK key and builds version 1.7.0 (44013). Increase the number for each subsequent upload.
 
-| Product | Type | Base plan ID | India |
-| --- | --- | --- | --- |
-| `nudgr_monthly` | Monthly auto-renewing subscription | `monthly` | ₹79 |
-| `nudgr_yearly` | Yearly auto-renewing subscription | `yearly` | ₹499 |
-| `nudgr_lifetime` | One-time, non-consumable buy option | — | ₹999 |
-
-Do not add a separate Play trial or introductory offer. The first verified signed-in Play session starts 168 hours per Firebase UID, including existing accounts. No payment method is needed for the trial. Checkout opens only after expiry. Deletion does not cancel Play renewals. Purchases are bound to the original Nudgr account.
-
-## 3. Verification service
-
-1. Enable [Firebase Blaze](https://firebase.google.com/docs/functions/quotas) and configure billing alerts. Review costs first. Enable Google Play Android Developer API and IAM Service Account Credentials API in the same Cloud project.
-2. Create a dedicated service account named `nudgr-play` in that project. Do not generate a JSON key. In Play Console invite its email with [billing API permissions](https://developers.google.com/android-publisher/getting_started) for Nudgr only. Grant “View financial data, orders, and cancellation survey responses” and “Manage orders and subscriptions”.
-3. On the nudgr-play service account itself, grant the Cloud Functions v2 runtime identity Service Account Token Creator. The default runtime identity is usually `PROJECT_NUMBER-compute@developer.gserviceaccount.com`. Confirm the actual identity. It needs Firestore read/write access and Firebase Auth user lookup for revoked-token checks. Do not grant project-wide Token Creator.
-4. From the repo root with Node 22, Firebase CLI and the correct signed-in project administrator, run the following after approval.
-
-```sh
-npm --prefix functions ci
-node --test functions/test/billing.test.js
-firebase deploy --only functions:playAccess --project YOUR_PROJECT_ID
+```powershell
+./tool/build-play.ps1 -BuildNumber 44013
 ```
 
-The HTTPS endpoint in us-central1 accepts requests from the Android app and checks Firebase Auth and App Check itself. No billing data belongs in client-readable Firestore fields. The current rules deny all client access to `users/{uid}/privateBilling/play`. Confirm that the account deletion trigger is deployed separately if automatic cleanup is required. Update the store privacy and data safety disclosures before release.
+The output is `build/app/outputs/bundle/release/app-release.aab`. Discard earlier billing bundles from your upload plans. In particular 44012 required a Cloud Function. A build made without the SDK key cannot run checkout. Ordinary builds omit the Play flag and stay free.
 
-## 4. Build and validate
+Use [Play App Signing](https://developer.android.com/studio/publish/app-signing) with the existing Nudgr app signing key through Google's secure import process before accepting any default key. A different signing certificate prevents in-place upgrades from the current GitHub APK. Add the Play app signing SHA-1 and SHA-256 to the Android app in Firebase, retaining existing fingerprints. Check Google sign-in and App Check. Upload the bundle to internal testing. Both editions have the same package, so installing a Play update over a GitHub installation switches that installation to the Play trial.
 
-```sh
-flutter pub get
-flutter analyze
-flutter test
-flutter build appbundle --release --build-name=1.7.0 --build-number=44012 --dart-define=NUDGR_PLAY=true
+## 3. Match products in both dashboards
+
+Create and activate [Google Play products](https://www.revenuecat.com/docs/getting-started/entitlements/android-products) with the following exact IDs. Use a single auto-renewing base plan for each subscription. Set the final India prices and review each additional region before enabling it.
+
+| Play product ID | Type | Base plan ID | India | RevenueCat package |
+| --- | --- | --- | --- | --- |
+| `nudgr_monthly` | Monthly subscription | `monthly` | ₹79 | Monthly |
+| `nudgr_yearly` | Yearly subscription | `yearly` | ₹499 | Annual |
+| `nudgr_lifetime` | One-time non-consumable | — | ₹999 | Lifetime |
+
+Do not add an introductory offer or a second store trial. RevenueCat may display subscriptions as `nudgr_monthly:monthly` and `nudgr_yearly:yearly`.
+
+1. Import all three products into the RevenueCat product catalog.
+2. Create one [entitlement](https://www.revenuecat.com/docs/getting-started/entitlements) named `nudgr_pro` and attach all three products. This tells Nudgr which purchases unlock access.
+3. Under Offerings create `default`, make it current and add the three standard package types shown above. Connect each package to its product. Use in-app Google Play checkout.
+4. Under [restore behavior](https://www.revenuecat.com/docs/projects/restore-behavior) select **Keep with original App User ID**. Purchases stay with the original Nudgr account. Help users recover that account before deleting it. Deletion does not stop Play renewals.
+5. Review [RevenueCat pricing](https://www.revenuecat.com/pricing/) and set a reminder to monitor monthly tracked revenue. Google Play fees are separate. No Firebase billing upgrade is required for these purchases.
+
+## 4. Enable and verify the trial
+
+Deploy the reviewed rules to the existing Firebase project before anyone signs in to the internal build. Check the project and compare the live rules first. This command replaces the project's Firestore rules.
+
+```powershell
+./firebase_tests/node_modules/.bin/firebase.cmd deploy --only firestore:rules --project YOUR_PROJECT_ID
 ```
 
-Add [license testers](https://developer.android.com/google/play/billing/test) as internal testers too. Install through the internal track. Use isolated test accounts and Play test payment methods. Verify sign-in, first trial, reinstall, a second account and prior local records. To test expiry early, an administrator can backdate only a disposable tester's numeric `started` field by 604800000 milliseconds in Firestore. Never change production customer dates.
+The first signed-in Play session creates `users/{uid}/playTrial/access`. Only its owner can read it. Its start must match Firestore server time. Clients cannot change or delete it. Each Firebase account gets 168 hours, including existing accounts. Checkout requires an explicit purchase after expiry. The trial uses the RevenueCat request time for comparison. The app checks access on launch, resume, expiry and purchase. Offline access is cached for at most 24 hours and ends earlier at a known expiry. If the free Firestore quota is exhausted, new sessions may need to retry. The free GitHub edition remains available. The access gate protects the standard Play app experience. It does not restrict cloud data by subscription.
 
-Test each product separately. Check pending, declined, completed, acknowledged, canceled, renewed, refunded, restore on a second device and account mismatch. Verify access after cancellation through the paid period. Check that expired users can still copy their local records. Confirm in-place upgrades on a test device without uninstalling.
+Use [license testers on the internal track](https://developer.android.com/google/play/billing/test) and Play test payment methods. Check both sign-in methods, trial expiry, reinstall, account switching, and local records before and after upgrading. To reach checkout early, a Firebase administrator can move only a disposable tester's `startedAt` timestamp back eight days, then fully restart the app. Never edit the customer ID or real users' dates.
 
-The app rechecks on launch, resume, purchase and expiry. Offline access lasts up to 24 hours from verification and ends earlier at a trial or subscription deadline. Verification and acknowledgement rely on the app reaching the server. There is no background Play notification processor in this version. Reopen and restore after interrupted payments. Keep production rollout on hold until live sandbox checks pass.
+Test each product with separate accounts. Verify pending, declined, acknowledged, renewed, canceled, refunded and restored purchases, including restoration on another phone. Verify the original account retains its purchases when another account tries to restore. Check RevenueCat's customer records and Play order status. Keep production on hold until these tests pass.
+
+Review Play Data safety and deletion disclosures. On Spark the separate legacy account-cleanup Cloud Function cannot be deployed. Handle cloud deletion requests manually, including associated RevenueCat records where appropriate. Do not promise automatic server cleanup.

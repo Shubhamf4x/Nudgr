@@ -225,6 +225,15 @@ service cloud.firestore {
           && isIsoTimestamp(request.resource.data.at);
       }
 
+      match /playTrial/access {
+        allow get: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['startedAt', 'customer'])
+          && request.resource.data.startedAt == request.time
+          && request.resource.data.customer is string
+          && request.resource.data.customer.matches('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+      }
+
       match /{otherDoc=**} {
         allow read, write: if false;
       }

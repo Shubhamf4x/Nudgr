@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:in_app_purchase_android/in_app_purchase_android.dart';
-import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
+import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 bool get playEdition =>
@@ -49,13 +49,104 @@ class Access {
       kind != 'expired' && !now.isBefore(checked) && now.isBefore(refreshBy);
 }
 
+const _apiKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
+const _entitlement = 'nudgr_pro';
+
+Future<({DateTime started, String customer})> trialFor(
+  FirebaseFirestore db,
+  String uid,
+) async {
+  final ref = db.doc('users/$uid/playTrial/access');
+  const server = GetOptions(source: Source.server);
+  var snapshot = await ref.get(server);
+  if (!snapshot.exists) {
+    await db.runTransaction((tx) async {
+      if (!(await tx.get(ref)).exists) {
+        tx.set(ref, {
+          'startedAt': FieldValue.serverTimestamp(),
+          'customer': const Uuid().v4(),
+        });
+      }
+    });
+    snapshot = await ref.get(server);
+  }
+  return (
+    started: (snapshot.get('startedAt') as Timestamp).toDate(),
+    customer: snapshot.get('customer') as String,
+  );
+}
+
+Map<String, dynamic> accessRecord(DateTime started, CustomerInfo info) {
+  final now = DateTime.parse(info.requestDate);
+  if (info.entitlements.verification == VerificationResult.failed) {
+    throw StateError('Unverified customer');
+  }
+  final pro = info.entitlements.active[_entitlement];
+  var kind = 'trial';
+  DateTime? until = started.add(const Duration(days: 7));
+  if (pro != null) {
+    final parts = pro.productIdentifier.split(':');
+    final plan = plans[parts.first];
+    if (plan == null ||
+        pro.store != Store.playStore ||
+        !pro.isActive ||
+        pro.verification == VerificationResult.failed ||
+        (pro.productPlanIdentifier != null &&
+            pro.productPlanIdentifier != plan.$2) ||
+        (parts.length > 1 && parts.last != plan.$2)) {
+      throw StateError('Unexpected purchase');
+    }
+    kind = plan.$2;
+    until = pro.expirationDate == null
+        ? null
+        : DateTime.parse(pro.expirationDate!);
+    if ((kind == 'lifetime') != (until == null)) {
+      throw StateError('Unexpected expiry');
+    }
+  }
+  if (until != null && !until.isAfter(now)) {
+    kind = 'expired';
+    until = null;
+  }
+  return {
+    'kind': kind,
+    'now': now.millisecondsSinceEpoch,
+    'until': until?.millisecondsSinceEpoch,
+  };
+}
+
+String? planFor(StoreProduct product) {
+  final id = product.identifier.split(':').first;
+  final plan = plans[id];
+  if (plan == null ||
+      (product.currencyCode == 'INR' && product.price != plan.$3)) {
+    return null;
+  }
+  if (id == 'nudgr_lifetime') {
+    return product.identifier == id &&
+            product.productCategory == ProductCategory.nonSubscription
+        ? id
+        : null;
+  }
+  final option = product.defaultOption;
+  if (option == null ||
+      !option.isBasePlan ||
+      option.isPrepaid ||
+      option.id != plan.$2 ||
+      product.subscriptionPeriod != (plan.$2 == 'monthly' ? 'P1M' : 'P1Y')) {
+    return null;
+  }
+  return id;
+}
+
 class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   PlayAccess(this.uid, this._prefs) {
     WidgetsBinding.instance.addObserver(this);
-    _events = _store.purchaseStream.listen(
-      _onPurchases,
-      onError: (_) => _fail(),
-    );
+    if (!_apiKey.startsWith('goog_')) {
+      checking = false;
+      message = 'Google Play billing has not been configured for this build.';
+      return;
+    }
     try {
       final cache = jsonDecode(_prefs.getString(_key) ?? 'null');
       if (cache != null) {
@@ -63,55 +154,47 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
           cache,
           DateTime.fromMillisecondsSinceEpoch(cache['checked']),
         );
+        _prior = cache;
         if (saved.allows(DateTime.now())) {
           access = saved;
           _schedule();
         }
       }
     } catch (_) {}
-    unawaited(refresh(restore: true));
+    unawaited(refresh());
   }
 
-  static final _store = _initializeStore();
-  static InAppPurchasePlatform _initializeStore() {
-    InAppPurchaseAndroidPlatform.registerPlatform();
-    return InAppPurchasePlatform.instance;
-  }
-
+  Map<String, dynamic>? _prior;
+  ({DateTime started, String customer})? _trial;
+  final String uid;
+  final SharedPreferences _prefs;
+  late final _key = 'rc_access_${sha256.convert(utf8.encode(uid))}';
+  static Future<void> _queue = Future.value();
+  Timer? _timer;
+  bool _closed = false;
+  bool _verified = false;
+  bool busy = false;
+  bool checking = true;
+  String? message;
+  Access? access;
+  final products = <String, Package>{};
+  bool get allowed => access?.allows(DateTime.now()) ?? false;
+  bool get canBuy =>
+      access?.kind == 'expired' && !checking && !busy && _verified;
   bool get showTrial =>
       access?.kind == 'trial' &&
       allowed &&
       !(_prefs.getBool('${_key}_intro') ?? false);
+
   Future<void> continueTrial() async {
     await _prefs.setBool('${_key}_intro', true);
     _emit();
   }
 
-  final String uid;
-  final SharedPreferences _prefs;
-  late final _account = sha256.convert(utf8.encode(uid)).toString();
-  String get _key => 'play_access_$_account';
-  late final StreamSubscription<List<PurchaseDetails>> _events;
-  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-  Timer? _timer;
-  Timer? _checkoutTimer;
-  bool _closed = false;
-  bool busy = false;
-  bool checking = true;
-  bool pending = false;
-  String? message;
-  Access? access;
-  final products = <String, ProductDetails>{};
-  bool get allowed => access?.allows(DateTime.now()) ?? false;
-  bool get canBuy =>
-      access?.kind == 'expired' && !checking && !pending && !busy && _verified;
-  bool _verified = false;
-  Future<void> _queue = Future.value();
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !checking) {
-      unawaited(refresh(restore: !allowed || busy || pending));
+    if (state == AppLifecycleState.resumed && !checking && !busy) {
+      unawaited(refresh());
     }
   }
 
@@ -119,7 +202,8 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     _timer?.cancel();
     if (access == null || access!.kind == 'expired') return;
     _timer = Timer(access!.refreshBy.difference(DateTime.now()), () {
-      if (!_closed) unawaited(refresh(restore: true));
+      _emit();
+      if (!_closed) unawaited(refresh());
     });
   }
 
@@ -127,196 +211,136 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     if (!_closed) notifyListeners();
   }
 
-  void _fail() {
-    busy = false;
-    message = 'Could not reach billing. Check your connection and try again.';
-    _emit();
-  }
-
-  int _request = 0;
-  Future<void> _verify([PurchaseDetails? purchase]) async {
-    final attempt = ++_request;
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.uid != uid || _closed) {
+  void _checkUser() {
+    if (_closed || FirebaseAuth.instance.currentUser?.uid != uid) {
       throw StateError('Account changed');
     }
-    final tokens = await Future.wait([
-      user.getIdToken(),
-      FirebaseAppCheck.instance.getToken(),
-    ]);
-    final project = Firebase.app().options.projectId;
-    final uri = Uri.https(
-      'us-central1-$project.cloudfunctions.net',
-      '/playAccess',
-    );
-    final request = await _client.postUrl(uri);
-    request.followRedirects = false;
-    request.headers.contentType = ContentType.json;
-    request.headers.set(
-      HttpHeaders.authorizationHeader,
-      'Bearer ${tokens.first}',
-    );
-    request.headers.set('X-Firebase-AppCheck', tokens.last ?? '');
-    request.write(
-      jsonEncode({
-        if (purchase != null) ...{
-          'product': purchase.productID,
-          'token': purchase.verificationData.serverVerificationData,
-        },
-      }),
-    );
-    final response = await request.close();
-    final body = await response.transform(utf8.decoder).join();
-    if (attempt != _request || response.statusCode != 200 || _closed) {
-      throw StateError('Verification failed');
+  }
+
+  Future<void> _identify(String customer) async {
+    if (!await Purchases.isConfigured) {
+      await Purchases.configure(
+        PurchasesConfiguration(_apiKey)
+          ..appUserID = customer
+          ..deviceIdentifierCollectionMode =
+              DeviceIdentifierCollectionMode.manualOnly
+          ..entitlementVerificationMode =
+              EntitlementVerificationMode.informational,
+      );
+    } else if (await Purchases.appUserID != customer) {
+      await Purchases.logIn(customer);
     }
-    final json = jsonDecode(body) as Map<String, dynamic>;
-    final now = DateTime.now();
-    access = Access.fromServer(json, now);
-    _verified = true;
+    if (await Purchases.appUserID != customer) {
+      throw StateError('Wrong account');
+    }
+    _checkUser();
+  }
+
+  Future<void> _apply(CustomerInfo info, DateTime started) async {
+    _checkUser();
+    final record = accessRecord(started, info);
+    final local = DateTime.now();
+    final prior = _prior;
+    if (prior != null) {
+      if (prior['now'] > record['now']) throw StateError('Stale response');
+      if (prior['now'] == record['now'] && prior['kind'] == record['kind']) {
+        record['checked'] = prior['checked'];
+      }
+    }
+    record['checked'] ??= local.millisecondsSinceEpoch;
+    access = Access.fromServer(
+      record,
+      DateTime.fromMillisecondsSinceEpoch(record['checked']),
+    );
+    if (access!.kind != 'expired' && !allowed) {
+      throw StateError('Refresh required');
+    }
     _schedule();
-    json['checked'] = now.millisecondsSinceEpoch;
-    await _prefs.setString(_key, jsonEncode(json));
-    if (purchase != null && !allowed) {
-      message = 'Payment not confirmed. Restore purchases before trying again.';
-      _verified = false;
-    }
+    _prior = record;
+    await _prefs.setString(_key, jsonEncode(record));
     _emit();
   }
 
-  void _onPurchases(List<PurchaseDetails> list) {
-    if (_closed) return;
-    busy = false;
-    _checkoutTimer?.cancel();
-    if (list.any(
-      (p) =>
-          p.status == PurchaseStatus.error ||
-          p.status == PurchaseStatus.canceled,
-    )) {
-      message = 'Checkout did not finish. You can try again.';
-      _emit();
-    } else {
-      unawaited(refresh(receipts: list));
-    }
+  Future<void> refresh({bool restore = false}) => _run(restore: restore);
+
+  Future<void> buy(String id) async {
+    final package = products[id];
+    if (!canBuy || package == null) return;
+    await _run(package: package);
   }
 
-  Future<void> refresh({
-    bool restore = false,
-    List<PurchaseDetails>? receipts,
-  }) {
+  Future<void> _run({bool restore = false, Package? package}) {
+    if (_closed || busy || !_apiKey.startsWith('goog_')) return Future.value();
+    busy = package != null;
+    checking = !busy;
+    _verified = false;
+    message = null;
+    _emit();
     return _queue = _queue.then((_) async {
-      if (_closed) return;
-      checking = true;
-      message = null;
-      _verified = false;
-      _emit();
       try {
-        if (receipts == null) {
-          await _verify().timeout(const Duration(seconds: 35));
+        _checkUser();
+        final trial = _trial ??= await trialFor(
+          FirebaseFirestore.instance,
+          uid,
+        ).timeout(const Duration(seconds: 15));
+        _checkUser();
+        await _identify(trial.customer);
+        await Purchases.invalidateCustomerInfoCache();
+        final info = restore
+            ? await Purchases.restorePurchases()
+            : await Purchases.getCustomerInfo();
+        await _apply(info, trial.started);
+        if (allowed) return;
+        if (package != null) {
+          _checkUser();
+          final result = await Purchases.purchase(
+            PurchaseParams.package(package),
+          );
+          await _apply(result.customerInfo, trial.started);
+          if (!allowed) message = 'Purchase not confirmed. Restore purchases before trying again.';
+          return;
         }
-        if (_closed) return;
-        if (restore && (access?.kind == 'trial' || !allowed)) {
-          final android =
-              InAppPurchasePlatformAddition.instance
-                  as InAppPurchaseAndroidPlatformAddition;
-          final result = await android
-              .queryPastPurchases(applicationUserName: _account)
-              .timeout(const Duration(seconds: 12));
-          if (result.error != null) throw StateError('Store unavailable');
-          receipts = result.pastPurchases;
-          pending = false;
+        if (restore) message = 'No current purchase found for this account.';
+        products.clear();
+        final offering = (await Purchases.getOfferings()).current;
+        for (final item in offering?.availablePackages ?? <Package>[]) {
+          final id = planFor(item.storeProduct);
+          if (id != null) products[id] = item;
         }
-        for (final item in receipts ?? <PurchaseDetails>[]) {
-          if (!plans.containsKey(item.productID) ||
-              item is! GooglePlayPurchaseDetails) {
-            continue;
-          }
-          if (item.billingClientPurchase.obfuscatedAccountId != _account) {
-            message = 'This purchase belongs to another Nudgr account.';
-            _verified = false;
-            continue;
-          }
-          pending = item.status == PurchaseStatus.pending;
-          if (pending) {
-            message =
-                'Payment pending. Access starts after Google Play confirms it.';
-          } else if (item.status == PurchaseStatus.purchased ||
-              item.status == PurchaseStatus.restored) {
-            await _verify(item).timeout(const Duration(seconds: 35));
-          }
+        _verified = products.isNotEmpty;
+        if (!_verified) {
+          message = 'No plans available. Please retry in Google Play.';
         }
-        if (!allowed && !_closed) {
-          final catalog = await _store
-              .queryProductDetails(plans.keys.toSet())
-              .timeout(const Duration(seconds: 12));
-          products.clear();
-          for (final p
-              in catalog.productDetails.whereType<GooglePlayProductDetails>()) {
-            final index = p.subscriptionIndex;
-            if (index != null) {
-              final offer = p.productDetails.subscriptionOfferDetails![index];
-              if (offer.offerId != null ||
-                  offer.basePlanId != plans[p.id]?.$2) {
-                continue;
-              }
-            } else if (p.id != 'nudgr_lifetime') {
-              continue;
-            }
-            if (p.currencyCode == 'INR' && p.rawPrice != plans[p.id]?.$3) {
-              continue;
-            }
-            products[p.id] = p;
-          }
-          if (products.isEmpty) {
-            message ??=
-                'Plans unavailable. Open the Google Play version and retry.';
-          }
-        }
+      } on PlatformException catch (error) {
+        final code = PurchasesErrorHelper.getErrorCode(error);
+        message = switch (code) {
+          PurchasesErrorCode.purchaseCancelledError => 'Checkout canceled.',
+          PurchasesErrorCode.paymentPendingError =>
+            'Payment pending. Reopen Nudgr once Google Play confirms it.',
+          PurchasesErrorCode.receiptAlreadyInUseError =>
+            'Sign in with the original Nudgr account.',
+          PurchasesErrorCode.productAlreadyPurchasedError =>
+            'Already purchased. Restore your purchases.',
+          _ => 'Unable to verify access. Reconnect and retry.',
+        };
+        _verified =
+            package != null &&
+            code == PurchasesErrorCode.purchaseCancelledError;
       } catch (_) {
-        _verified = false;
-        _fail();
+        message = 'Unable to verify access. Reconnect and retry.';
       } finally {
-        _request++;
         checking = false;
+        busy = false;
         _emit();
       }
     });
-  }
-
-  Future<void> buy(String id) async {
-    final product = products[id];
-    if (!canBuy || product == null || _closed) return;
-    busy = true;
-    message = null;
-    _emit();
-    _checkoutTimer = Timer(const Duration(minutes: 2), () {
-      busy = false;
-      unawaited(refresh(restore: true));
-    });
-    try {
-      final opened = await _store.buyNonConsumable(
-        purchaseParam: PurchaseParam(
-          productDetails: product,
-          applicationUserName: _account,
-        ),
-      );
-      if (!opened) throw StateError('Checkout unavailable');
-    } catch (_) {
-      _checkoutTimer?.cancel();
-      busy = false;
-      message = 'Could not start Google Play checkout. Please retry.';
-      _emit();
-    }
   }
 
   @override
   void dispose() {
     _closed = true;
     WidgetsBinding.instance.removeObserver(this);
-    _events.cancel();
     _timer?.cancel();
-    _checkoutTimer?.cancel();
-    _client.close(force: true);
     super.dispose();
   }
 }
