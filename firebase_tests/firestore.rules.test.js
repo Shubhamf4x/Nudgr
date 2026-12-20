@@ -451,3 +451,41 @@ it('keeps Play receipts and trial dates private even from the account owner', as
     await assertFails(ref.delete());
   }
 });
+
+describe('Google Play trial', () => {
+  const { serverTimestamp } = require('firebase/firestore');
+  const path = 'users/' + UID_A + '/playTrial/access';
+  const trial = () => ({startedAt: serverTimestamp(), customer: '1e2b24e9-66de-452d-a4af-2e20ed333d4a'});
+
+  for (const provider of ['password','google.com']) {
+    it('allows a single server timestamp for ' + provider, async () => {
+      const ref = authedDb(UID_A, provider).doc(path);
+      await assertSucceeds(ref.get());
+      await assertSucceeds(ref.set(trial()));
+      await assertSucceeds(ref.get());
+      await assertFails(ref.set(trial()));
+      await assertFails(ref.update({startedAt: serverTimestamp()}));
+      await assertFails(ref.delete());
+      await assertFails(ref.parent.get());
+    });
+  }
+
+  it('rejects user-defined dates, IDs, paid flags and extra trial documents', async () => {
+    const db = authedDb(UID_A);
+    await assertFails(db.doc(path).set({...trial(), startedAt: new Date('2035-01-01')}));
+    await assertFails(db.doc(path).set({...trial(), customer: 'email'}));
+    await assertFails(db.doc(path).set({...trial(), paid: true}));
+    await assertFails(db.doc(path + '2').set(trial()));
+  });
+
+  it('keeps customer identifiers private', async () => {
+    for (const user of [UID_B, null]) {
+      await assertFails(authedDb(user).doc(path).set(trial()));
+    }
+    await assertSucceeds(authedDb(UID_A).doc(path).set(trial()));
+    for (const user of [UID_B, null]) {
+      await assertFails(authedDb(user).doc(path).get());
+      await assertFails(authedDb(user).doc(path).delete());
+    }
+  });
+});
