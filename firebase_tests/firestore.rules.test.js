@@ -489,3 +489,27 @@ describe('Google Play trial', () => {
     }
   });
 });
+
+describe('private website request inbox', () => {
+  const { serverTimestamp } = require('firebase/firestore');
+  const path = 'privacyRequests/' + 'a'.repeat(32);
+  const valid = () => ({type:'delete',email:'example+request@example.com',submitted:serverTimestamp()});
+  it('accepts a request but prevents all client retrieval, replacement or removal', async () => {
+    await assertSucceeds(authedDb(null).doc(path).set(valid()));
+    for (const uid of [null,UID_A,UID_B]) {
+      const ref = authedDb(uid).doc(path);
+      await assertFails(ref.get());
+      await assertFails(ref.parent.get());
+      await assertFails(ref.set(valid()));
+      await assertFails(ref.delete());
+    }
+  });
+  it('refuses unrelated payloads, client timestamps and malformed addresses', async () => {
+    const db = authedDb(null);
+    for (const patch of [{type:'other'},{email:'invalid'},{email:'a'.repeat(260)+'@example.com'},{submitted:new Date(0)},{uid:UID_A}]) {
+      await assertFails(db.doc(path).set({...valid(),...patch}));
+    }
+    await assertFails(db.doc('privacyRequests/random').set(valid()));
+    await assertFails(db.doc(path + '/more/data').set(valid()));
+  });
+});

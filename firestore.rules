@@ -253,6 +253,16 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
+    match /privacyRequests/{requestId} {
+      allow create: if requestId.matches('^[a-f0-9]{32}$')
+        && request.resource.data.keys().hasOnly(['email', 'type', 'submitted'])
+        && request.resource.data.type in ['delete', 'access', 'correct', 'privacy']
+        && request.resource.data.submitted == request.time
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches("^[a-zA-Z0-9._%+'-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,63}$");
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
