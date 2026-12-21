@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
@@ -12,14 +13,25 @@ class ProfilePhoto {
   static final _db = DatabaseService.getInstance();
   static Map<String, dynamic>? get record {
     final raw = _db.prefs.getString(key);
-    return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+    if (raw == null) return null;
+    try {
+      final value = jsonDecode(raw);
+      return value is Map<String, dynamic> ? value : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   static ImageProvider? get image {
     final saved = record;
     if (saved != null) {
-      final data = saved['jpeg'] as String?;
-      return data == null ? null : MemoryImage(base64Decode(data));
+      final data = saved['jpeg'];
+      if (data is! String || data.length > maxEncoded) return null;
+      try {
+        return MemoryImage(base64Decode(data));
+      } on FormatException {
+        return null;
+      }
     }
     final path = _db.prefs.getString('profile_image_path');
     return path != null && File(path).existsSync()
@@ -27,9 +39,55 @@ class ProfilePhoto {
         : null;
   }
 
+  static const maxEncoded = maxBytes * 4 ~/ 3;
+
+  static bool isJpeg(Uint8List bytes) =>
+      bytes.length >= 5 &&
+      bytes.length <= maxBytes &&
+      bytes[0] == 255 &&
+      bytes[1] == 216 &&
+      bytes[2] == 255 &&
+      bytes[bytes.length - 2] == 255 &&
+      bytes.last == 217;
+
+  static Map<String, dynamic>? cloudRecord(Object? value) {
+    if (value is! Map || !value.containsKey('jpeg')) return null;
+    final revision = value['revision'];
+    if (revision is! String ||
+        revision.length > 40 ||
+        DateTime.tryParse(revision) == null) {
+      return null;
+    }
+    final jpeg = value['jpeg'];
+    if (jpeg != null) {
+      if (jpeg is! String || jpeg.length > maxEncoded) return null;
+      try {
+        if (!isJpeg(base64Decode(jpeg))) return null;
+      } on FormatException {
+        return null;
+      }
+    }
+    return {'revision': revision, 'jpeg': jpeg};
+  }
+
   static Future<void> edit(Uint8List? bytes) async {
-    if (bytes != null && (bytes.isEmpty || bytes.length > maxBytes)) {
-      throw const FormatException('Invalid profile photo size');
+    final owner = _db.getDataOwnerUid();
+    if (bytes != null) {
+      if (!isJpeg(bytes)) throw const FormatException('Invalid JPEG');
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      try {
+        final descriptor = await ui.ImageDescriptor.encoded(buffer);
+        try {
+          if (descriptor.width > 1024 || descriptor.height > 1024) {
+            throw const FormatException('Photo too large');
+          }
+        } finally {
+          descriptor.dispose();
+        }
+      } finally {
+        buffer.dispose();
+      }
+      if (owner != _db.getDataOwnerUid()) return;
     }
     await write({
       'jpeg': bytes == null ? null : base64Encode(bytes),

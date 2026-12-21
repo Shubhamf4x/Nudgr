@@ -103,6 +103,9 @@ class AuthService {
     return (uid: id, email: email);
   }
 
+  final _passwordAttempts = <Duration>[];
+  final _clock = Stopwatch()..start();
+
   Future<UserModel> login({
     required String email,
     required String password,
@@ -117,6 +120,14 @@ class AuthService {
       );
     }
     final resolvedEmail = saved?.email ?? input;
+    final now = _clock.elapsed;
+    _passwordAttempts.removeWhere(
+      (at) => now - at >= const Duration(seconds: 30),
+    );
+    if (_passwordAttempts.length >= 5) {
+      throw Exception('Too many attempts. Please try again in 30 seconds.');
+    }
+    _passwordAttempts.add(now);
 
     try {
       final userCredential = await _firebaseAuth
@@ -128,6 +139,7 @@ class AuthService {
         await _firebaseAuth.signOut();
         throw _StaleAlias();
       }
+      _passwordAttempts.clear();
       return await _handleFirebaseLogin(fbUser, resolvedEmail);
     } on _StaleAlias {
       throw Exception('Please sign in with your account email.');
@@ -215,12 +227,7 @@ class AuthService {
       _syncUserToFirestore(userData);
     }
 
-    final userModel = UserModel.fromJson(userData);
-    _currentUser = userModel;
-    _prefs!.setBool(_explicitLogoutKey, false);
-    _explicitLogout = false;
-    _prefs!.setString('current_user', jsonEncode(userModel.toJson()));
-    return userModel;
+    return _rememberSession(userData);
   }
 
   Future<UserModel> register({
@@ -286,11 +293,7 @@ class AuthService {
     users.add(userData);
     _saveRegisteredUsers(users);
 
-    final userModel = UserModel.fromJson(userData);
-    _currentUser = userModel;
-    _prefs!.setBool(_explicitLogoutKey, false);
-    _explicitLogout = false;
-    _prefs!.setString('current_user', jsonEncode(userModel.toJson()));
+    final userModel = await _rememberSession(userData);
 
     unawaited(_savePrivateClaim(finalUsername, fbUser.uid));
     _syncUserToFirestore(userData);
@@ -388,12 +391,16 @@ class AuthService {
       _syncUserToFirestore(userData);
     }
 
-    final userModel = UserModel.fromJson(userData);
-    _currentUser = userModel;
-    _prefs!.setBool(_explicitLogoutKey, false);
+    return _rememberSession(userData);
+  }
+
+  Future<UserModel> _rememberSession(Map<String, dynamic> data) async {
+    final user = UserModel.fromJson(data);
+    await _prefs!.setString('current_user', jsonEncode(user.toJson()));
+    await _prefs!.setBool(_explicitLogoutKey, false);
     _explicitLogout = false;
-    _prefs!.setString('current_user', jsonEncode(userModel.toJson()));
-    return userModel;
+    _currentUser = user;
+    return user;
   }
 
   Future<void> _syncUserToFirestore(Map<String, dynamic> userData) async {
@@ -581,9 +588,7 @@ class AuthService {
   String _firebaseAuthErrorMessage(fb.FirebaseAuthException e) {
     switch (e.code) {
       case 'user-not-found':
-        return 'No account found with this email. Please register first.';
       case 'wrong-password':
-        return 'Incorrect password';
       case 'invalid-credential':
         return 'Invalid email or password';
       case 'email-already-in-use':
@@ -597,7 +602,7 @@ class AuthService {
       case 'network-request-failed':
         return 'Network error. Please check your connection';
       default:
-        return e.message ?? 'Authentication failed';
+        return 'Authentication failed. Please try again.';
     }
   }
 

@@ -1,6 +1,5 @@
 rules_version = '2';
 
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -22,7 +21,13 @@ service cloud.firestore {
     }
 
     function isIsoTimestamp(v) {
-      return v is string && v.size() > 0 && v.size() <= 40;
+      return v is string && v.size() <= 40
+        && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[-+][0-9]{2}:[0-9]{2})?$');
+    }
+
+    function optionalDate(key) {
+      let value = request.resource.data.get(key, null);
+      return value == null || isIsoTimestamp(value);
     }
 
     function nullableString(v, maxLen) {
@@ -33,10 +38,45 @@ service cloud.firestore {
       return v is list && v.size() <= 50;
     }
 
+    function allowedFields(fields) {
+      return resource == null
+        ? request.resource.data.keys().hasOnly(fields)
+        : request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function stableIdentity() {
+      return optionalDate('updatedAt')
+        && (resource == null || !request.resource.data.diff(resource.data)
+        .removedKeys().hasAny(['id','userId','createdAt'])
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt));
+    }
+
+    function validAvatar(avatar) {
+      return avatar is map && avatar.keys().hasOnly(['revision', 'jpeg'])
+        && isIsoTimestamp(avatar.revision)
+        && (avatar.jpeg == null || (avatar.jpeg is string
+          && avatar.jpeg.size() <= 655360 && avatar.jpeg.matches('^/9j/[A-Za-z0-9+/]*={0,2}$')));
+    }
+
     match /users/{uid} {
-      allow get, list: if isOwner(uid);
+      function validProfileWrite() {
+        let data = request.resource.data;
+        return allowedFields(['id','email','displayName','username','photoUrl','bio',
+          'isOnline','lastSeen','createdAt','updatedAt','preferences','statistics',
+          'isGoogleAccount','customAvatar'])
+          && stableIdentity()
+          && data.get('isGoogleAccount', false) is bool
+          && data.get('isOnline', false) is bool
+          && optionalDate('lastSeen')
+          && (!('customAvatar' in data) || (resource != null
+            && !data.diff(resource.data).affectedKeys().hasAny(['customAvatar']))
+            || validAvatar(data.customAvatar));
+      }
+
+      allow get: if isOwner(uid);
 
       allow create: if isOwner(uid)
+        && validProfileWrite()
         && request.resource.data.get('id', uid) == uid
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 0
@@ -52,6 +92,7 @@ service cloud.firestore {
         && isIsoTimestamp(request.resource.data.get('createdAt', ''));
 
       allow update: if isOwner(uid)
+        && validProfileWrite()
         && request.resource.data.get('id', uid) == uid
         && (!('createdAt' in request.resource.data)
             || request.resource.data.createdAt == resource.data.get('createdAt', request.resource.data.createdAt))
@@ -72,11 +113,15 @@ service cloud.firestore {
 
       allow delete: if false;
 
-
       match /tasks/{taskId} {
         allow get, list: if isSyncOwner(uid);
 
-        allow create: if isSyncOwner(uid)
+        allow create, update: if isSyncOwner(uid)
+          && stableIdentity()
+          && allowedFields(['id','title','description','categoryId','categoryName',
+            'priority','dueDate','dueTime','isCompleted','isRecurring',
+            'recurrencePattern','tags','subtasks','reminderTime','userId',
+            'createdAt','updatedAt','completedAt','isSynced'])
           && ownershipFieldValid()
           && request.resource.data.get('id', taskId) == taskId
           && request.resource.data.title is string
@@ -85,6 +130,8 @@ service cloud.firestore {
           && nullableString(request.resource.data.get('description', null), 5000)
           && request.resource.data.get('priority', 'medium') in ['low', 'medium', 'high']
           && request.resource.data.get('isCompleted', false) is bool
+          && optionalDate('dueDate') && optionalDate('dueTime')
+          && optionalDate('reminderTime') && optionalDate('completedAt')
           && request.resource.data.get('isRecurring', false) is bool
           && request.resource.data.get('isSynced', true) is bool
           && nullableString(request.resource.data.get('recurrencePattern', null), 32)
@@ -95,26 +142,17 @@ service cloud.firestore {
           && request.resource.data.get('subtasks', []).size() <= 100
           && isIsoTimestamp(request.resource.data.get('createdAt', ''));
 
-        allow update: if isSyncOwner(uid)
-          && ownershipFieldValid()
-          && (!('id' in request.resource.data) || request.resource.data.id == taskId)
-          && (!('createdAt' in request.resource.data)
-              || request.resource.data.createdAt == resource.data.get('createdAt', request.resource.data.createdAt))
-          && (!('title' in request.resource.data)
-              || (request.resource.data.title is string
-                  && request.resource.data.title.size() > 0
-                  && request.resource.data.title.size() <= 500))
-          && nullableString(request.resource.data.get('description', null), 5000)
-          && (!('priority' in request.resource.data)
-              || request.resource.data.priority in ['low', 'medium', 'high']);
-
         allow delete: if isSyncOwner(uid);
       }
 
       match /notes/{noteId} {
         allow get, list: if isSyncOwner(uid);
 
-        allow create: if isSyncOwner(uid)
+        allow create, update: if isSyncOwner(uid)
+          && stableIdentity()
+          && allowedFields(['id','title','content','categoryId','categoryName',
+            'tags','isPinned','isArchived','userId','createdAt',
+            'updatedAt','isSynced'])
           && ownershipFieldValid()
           && request.resource.data.get('id', noteId) == noteId
           && request.resource.data.title is string
@@ -129,25 +167,15 @@ service cloud.firestore {
           && validTags(request.resource.data.get('tags', []))
           && isIsoTimestamp(request.resource.data.get('createdAt', ''));
 
-        allow update: if isSyncOwner(uid)
-          && ownershipFieldValid()
-          && (!('id' in request.resource.data) || request.resource.data.id == noteId)
-          && (!('createdAt' in request.resource.data)
-              || request.resource.data.createdAt == resource.data.get('createdAt', request.resource.data.createdAt))
-          && (!('title' in request.resource.data)
-              || (request.resource.data.title is string
-                  && request.resource.data.title.size() <= 200))
-          && (!('content' in request.resource.data)
-              || (request.resource.data.content is string
-                  && request.resource.data.content.size() <= 100000));
-
         allow delete: if isSyncOwner(uid);
       }
 
       match /categories/{categoryId} {
         allow get, list: if isSyncOwner(uid);
 
-        allow create: if isSyncOwner(uid)
+        allow create, update: if isSyncOwner(uid)
+          && stableIdentity()
+          && allowedFields(['id','name','colorIndex','icon','userId','type','sortOrder','createdAt','updatedAt','isSynced'])
           && ownershipFieldValid()
           && request.resource.data.get('id', categoryId) == categoryId
           && request.resource.data.name is string
@@ -162,23 +190,17 @@ service cloud.firestore {
           && request.resource.data.get('type', 'task').size() <= 32
           && isIsoTimestamp(request.resource.data.get('createdAt', ''));
 
-        allow update: if isSyncOwner(uid)
-          && ownershipFieldValid()
-          && (!('id' in request.resource.data) || request.resource.data.id == categoryId)
-          && (!('createdAt' in request.resource.data)
-              || request.resource.data.createdAt == resource.data.get('createdAt', request.resource.data.createdAt))
-          && (!('name' in request.resource.data)
-              || (request.resource.data.name is string
-                  && request.resource.data.name.size() > 0
-                  && request.resource.data.name.size() <= 100));
-
         allow delete: if isSyncOwner(uid);
       }
 
       match /focus_sessions/{sessionId} {
         allow get, list: if isSyncOwner(uid);
 
-        allow create: if isSyncOwner(uid)
+        allow create, update: if isSyncOwner(uid)
+          && stableIdentity()
+          && allowedFields(['id','taskId','taskTitle','userId','durationMinutes',
+            'actualDurationMinutes','sessionType','sessionNumber','isCompleted','startTime',
+            'endTime','createdAt','updatedAt','isSynced'])
           && ownershipFieldValid()
           && request.resource.data.get('id', sessionId) == sessionId
           && request.resource.data.get('durationMinutes', 0) is int
@@ -191,14 +213,9 @@ service cloud.firestore {
           && request.resource.data.get('isCompleted', false) is bool
           && nullableString(request.resource.data.get('sessionType', 'focus'), 32)
           && nullableString(request.resource.data.get('taskId', null), 64)
-          && nullableString(request.resource.data.get('taskTitle', null), 200)
+          && nullableString(request.resource.data.get('taskTitle', null), 500)
+          && optionalDate('endTime')
           && isIsoTimestamp(request.resource.data.get('startTime', ''));
-
-        allow update: if isSyncOwner(uid)
-          && ownershipFieldValid()
-          && (!('id' in request.resource.data) || request.resource.data.id == sessionId)
-          && (!('createdAt' in request.resource.data)
-              || request.resource.data.createdAt == resource.data.get('createdAt', request.resource.data.createdAt));
 
         allow delete: if isSyncOwner(uid);
       }
@@ -207,11 +224,14 @@ service cloud.firestore {
         allow get, list: if isSyncOwner(uid);
 
         allow create, update: if isSyncOwner(uid)
+          && ownershipFieldValid()
+          && allowedFields(['date','stepCount','userId','id'])
+          && request.resource.data.get('id', date) == date
           && request.resource.data.get('date', date) == date
+          && request.resource.data.stepCount is int
           && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && request.resource.data.get('stepCount', 0) is int
-          && request.resource.data.get('stepCount', 0) >= 0
-          && request.resource.data.get('stepCount', 0) <= 1000000;
+          && request.resource.data.stepCount >= 0
+          && request.resource.data.stepCount <= 1000000;
 
         allow delete: if isSyncOwner(uid);
       }
@@ -219,6 +239,7 @@ service cloud.firestore {
       match /tombstones/{marker} {
         allow get, list: if isSyncOwner(uid);
         allow create, update: if isSyncOwner(uid) && ownershipFieldValid()
+          && allowedFields(['type','id','userId','at'])
           && request.resource.data.type in ['tasks','notes','categories','focus_sessions']
           && request.resource.data.id is string
           && marker == request.resource.data.type + '~' + request.resource.data.id

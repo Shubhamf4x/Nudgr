@@ -19,7 +19,7 @@ import 'steps_service.dart';
 
 enum SyncStatus { idle, syncing, error, offline }
 
-enum SyncOperation { create, update, delete }
+enum SyncOperation { update, delete }
 
 class SyncQueueItem {
   final String id;
@@ -28,7 +28,6 @@ class SyncQueueItem {
   final SyncOperation operation;
   final Map<String, dynamic>? data;
   final DateTime timestamp;
-  int retryCount;
 
   SyncQueueItem({
     required this.id,
@@ -37,7 +36,6 @@ class SyncQueueItem {
     required this.operation,
     this.data,
     DateTime? timestamp,
-    this.retryCount = 0,
   }) : timestamp = timestamp ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -47,7 +45,6 @@ class SyncQueueItem {
     'operation': operation.name,
     'data': data,
     'timestamp': timestamp.toIso8601String(),
-    'retryCount': retryCount,
   };
 
   factory SyncQueueItem.fromJson(Map<String, dynamic> json) => SyncQueueItem(
@@ -60,7 +57,6 @@ class SyncQueueItem {
     ),
     data: json['data'] as Map<String, dynamic>?,
     timestamp: DateTime.parse(json['timestamp'] as String),
-    retryCount: json['retryCount'] as int? ?? 0,
   );
 }
 
@@ -102,7 +98,7 @@ class SyncService {
 
   bool get _canSync => _cloudEnabled && _currentUserId != null && _isOnline;
 
-  final _queue = <SyncQueueItem>[];
+  final _queue = <SyncQueueItem>{};
   Future<void>? _worker;
   Timer? _retry;
   int _retrySeconds = 2;
@@ -202,6 +198,44 @@ class SyncService {
     if (uid == _currentUserId) unawaited(_startWorker());
   }
 
+  Future<void> _queueMissing(
+    String uid,
+    String name,
+    Iterable<Map<String, dynamic>> records,
+  ) async {
+    if (uid != _currentUserId) return;
+    final pending = {
+      for (final q in _queue)
+        if (q.collection == name) q.documentId: q,
+    };
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    var changed = false;
+    for (final row in records) {
+      final id = row['id'] as String;
+      final queued = pending[id];
+      if (queued != null) {
+        if (name != 'steps' ||
+            queued.operation == SyncOperation.delete ||
+            (queued.data?['stepCount'] as int? ?? 0) >=
+                (row['stepCount'] as int)) {
+          continue;
+        }
+        _queue.remove(queued);
+      }
+      changed = true;
+      _queue.add(
+        SyncQueueItem(
+          id: '$timestamp:$id',
+          collection: name,
+          documentId: id,
+          operation: SyncOperation.update,
+          data: row,
+        ),
+      );
+    }
+    if (changed) await _persist(uid);
+  }
+
   Future<void> fullSync() {
     _restore = true;
     return _startWorker();
@@ -238,8 +272,7 @@ class SyncService {
             if (_currentUserId != uid) return;
             _queue.remove(item);
           } catch (e) {
-            item.retryCount++;
-            failure = '${item.collection}: $e';
+            failure = e;
           }
         }
         if (_currentUserId != uid) return;
@@ -249,6 +282,7 @@ class SyncService {
           _isOnline &&
           (_restore || _queue.isNotEmpty));
       if (_currentUserId != uid || !_isOnline) return;
+      _retry?.cancel();
       _lastSyncTime = DateTime.now();
       _lastSyncError = null;
       _retrySeconds = 2;
@@ -260,7 +294,9 @@ class SyncService {
     } catch (e) {
       if (_currentUserId != uid) return;
       _status = SyncStatus.error;
-      _lastSyncError = 'Sync incomplete. Your changes are retained. $e';
+      _lastSyncError = e is FirebaseException && e.code == 'permission-denied'
+          ? 'Sync access denied. Your changes are retained. Check your account.'
+          : 'Sync incomplete. Your changes are retained. Retrying automatically.';
       _restore = true;
       _retry?.cancel();
       _retry = Timer(Duration(seconds: _retrySeconds), () {
@@ -381,16 +417,8 @@ class SyncService {
         missing.remove(id);
       }
       upload.addAll(missing.map((id) => encode(local[id] as T)));
-      final saved = save(local.values.toList());
-      for (final record in upload) {
-        if (user.id != _currentUserId) return;
-        if (!_queue.any(
-          (q) => q.collection == name && q.documentId == record['id'],
-        )) {
-          await _enqueue(name, record['id'] as String, record);
-        }
-      }
-      await saved;
+      await save(local.values.toList());
+      await _queueMissing(user.id, name, upload);
     }
 
     await merge(
@@ -423,22 +451,23 @@ class SyncService {
     );
     if (user.id != _currentUserId) return;
     final days = await user.collection('steps').get(server);
+    if (user.id != _currentUserId) return;
+    final cloudDays = <String, int>{};
     for (final day in days.docs) {
-      if (user.id != _currentUserId) return;
-      await StepsService.getInstance().mergeCloudStepDay(
-        day.id,
-        day.data()['stepCount'] as int,
-      );
-    }
-    final cloudDays = {
-      for (final day in days.docs) day.id: day.data()['stepCount'] as int,
-    };
-    for (final local in StepsService.getInstance().getStepHistory()) {
-      if (_currentUserId != user.id) return;
-      if (local.stepCount > (cloudDays[local.date] ?? 0)) {
-        await saveStepDayToFirestore(local.date, local.stepCount);
+      final count = day.data()['stepCount'];
+      if (count is int && count >= 0 && count <= 1000000) {
+        cloudDays[day.id] = count;
       }
     }
+    final steps = StepsService.getInstance();
+    await steps.mergeCloudSteps(cloudDays);
+    if (user.id != _currentUserId) return;
+    await _queueMissing(user.id, 'steps', [
+      for (final day in steps.getStepHistory())
+        if (day.stepCount > (cloudDays[day.date] ?? 0))
+          {'id': day.date, 'date': day.date, 'stepCount': day.stepCount},
+    ]);
+    if (user.id != _currentUserId) return;
     final profile = (await user.get(server)).data();
     if (user.id != _currentUserId) return;
     if (profile != null) AuthService.getInstance().mergeCloudProfile(profile);
@@ -454,8 +483,8 @@ class SyncService {
     final owner = AuthService.getInstance().currentUser;
     if (uid != _currentUserId || (owner != null && owner.id != uid)) return;
     var local = ProfilePhoto.record;
-    final remote = profile?['customAvatar'] as Map<String, dynamic>?;
-    if (local == null && remote == null) {
+    final remote = ProfilePhoto.cloudRecord(profile?['customAvatar']);
+    if (local == null && profile?['customAvatar'] == null) {
       final path = _prefs!.getString('profile_image_path');
       if (path != null) {
         final file = File(path);
@@ -463,8 +492,12 @@ class SyncService {
             await file.length() <= ProfilePhoto.maxBytes) {
           final bytes = await file.readAsBytes();
           if (uid != _currentUserId) return;
-          if (bytes.isNotEmpty && ProfilePhoto.record == null) {
-            await ProfilePhoto.edit(bytes);
+          if (ProfilePhoto.isJpeg(bytes) && ProfilePhoto.record == null) {
+            try {
+              await ProfilePhoto.edit(bytes);
+            } on Exception {
+              return;
+            }
           }
         }
       }
@@ -478,7 +511,7 @@ class SyncService {
           : {'revision': revision, 'jpeg': local['jpeg']};
       final accepted = await _firestore.runTransaction((tx) async {
         final doc = await tx.get(user);
-        final previous = doc.data()?['customAvatar'] as Map<String, dynamic>?;
+        final previous = ProfilePhoto.cloudRecord(doc.data()?['customAvatar']);
         if (avatar != null &&
             previous != null &&
             (previous['revision'] as String).compareTo(revision as String) >

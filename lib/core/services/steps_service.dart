@@ -92,6 +92,7 @@ class StepsService {
     invalidateToday();
     final history = {for (final day in getStepHistory()) day.date: day};
     final imported = <String>[];
+    var changed = false;
     for (final key in prefs.getKeys().where((k) => k.startsWith('step_day_'))) {
       final date = key.substring('step_day_'.length);
       final fields = prefs
@@ -104,18 +105,22 @@ class StepsService {
       }
       final previous = history[date];
       if (previous == null || fields.first! >= previous.stepCount) {
-        history[date] = StepDayModel(
+        final candidate = StepDayModel(
           date: date,
           stepCount: fields.first!,
           activeMinutes: fields[1],
           hourly: fields.skip(3).cast<int>().toList(),
           lastUpdated: DateTime.now(),
         );
+        if (previous != candidate) {
+          history[date] = candidate;
+          changed = true;
+        }
       }
       imported.add(key);
     }
     if (imported.isNotEmpty) {
-      await _saveStepHistory(history.values.toList());
+      if (changed) await _saveStepHistory(history.values.toList());
       for (final key in imported) {
         if (key != 'step_day_${_todayKey()}') await prefs.remove(key);
       }
@@ -198,9 +203,11 @@ class StepsService {
   Future<void> _saveStepHistory(List<StepDayModel> history) async {
     final jsonList = history.map((e) => e.toJson()).toList();
     final encoded = jsonEncode(jsonList);
+    if (!await _prefs!.setString('step_history', encoded)) {
+      throw StateError('Could not save step history');
+    }
     _history = List.of(history);
     _historyJson = encoded;
-    await _prefs!.setString('step_history', encoded);
   }
 
   StepDayModel? getTodayRecord() {
@@ -255,34 +262,32 @@ class StepsService {
     await _saveStepHistory(history);
   }
 
-  Future<void> mergeCloudStepDay(String date, int stepCount) async {
+  Future<void> mergeCloudSteps(Map<String, int> days) async {
+    if (days.isEmpty) return;
     final history = getStepHistory();
-    final index = history.indexWhere((r) => r.date == date);
-
-    if (index >= 0) {
-      final local = history[index];
-      if (local.stepCount >= stepCount) return;
-      history[index] = local.copyWith(
-        date: date,
-        stepCount: stepCount,
-        sensorBaseline: local.sensorBaseline,
-        lastSensorValue: local.lastSensorValue,
-        lastUpdated: DateTime.now(),
-      );
-    } else {
-      history.add(
-        StepDayModel(
-          date: date,
-          stepCount: stepCount,
-          lastUpdated: DateTime.now(),
-        ),
-      );
+    final indices = {
+      for (var i = 0; i < history.length; i++) history[i].date: i,
+    };
+    final now = DateTime.now();
+    var changed = false;
+    for (final MapEntry(key: date, value: count) in days.entries) {
+      final index = indices[date];
+      if (index == null) {
+        history.add(
+          StepDayModel(date: date, stepCount: count, lastUpdated: now),
+        );
+      } else {
+        if (history[index].stepCount >= count) continue;
+        history[index] = history[index].copyWith(
+          stepCount: count,
+          lastUpdated: now,
+        );
+      }
+      changed = true;
     }
-
-    await _saveStepHistory(history);
-    if (date == _todayKey()) {
-      _todayCache = null;
-      _cacheDate = '';
+    if (changed) {
+      invalidateToday();
+      await _saveStepHistory(history);
     }
   }
 

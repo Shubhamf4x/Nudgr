@@ -8,6 +8,11 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   if (button.disabled) return;
   const address = email.value.trim();
+  if (form.elements.namedItem('website').value || address.length > 254 ||
+      !['delete', 'access', 'correct', 'privacy'].includes(type.value)) {
+    statusText.textContent = 'Check the form and try again.';
+    return;
+  }
   if (!/^[a-zA-Z0-9._%+'-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,63}$/.test(address)) {
     statusText.textContent = 'Check your email address and try again.';
     return;
@@ -20,7 +25,7 @@ form.addEventListener('submit', async event => {
   try {
     const id = crypto.randomUUID().replaceAll('-', '');
     const response = await fetch('https://firestore.googleapis.com/v1/' + collection + ':commit', {
-      method: 'POST', credentials: 'omit', signal: controller.signal,
+      method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: controller.signal,
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({writes: [{
         update: {name: collection + '/privacyRequests/' + id,

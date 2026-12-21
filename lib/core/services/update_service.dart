@@ -53,6 +53,7 @@ class UpdateService {
     String repo,
   ) async {
     final request = await client.getUrl(uri);
+    request.followRedirects = false;
     request.headers.set(
       HttpHeaders.acceptHeader,
       'application/vnd.github+json',

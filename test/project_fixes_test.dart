@@ -1,4 +1,5 @@
-import 'dart:typed_data';
+import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -28,6 +29,46 @@ void main() {
     dueTime: DateTime(2026, 11, 30, 9),
     isRecurring: true,
     recurrencePattern: 'daily',
+  );
+  test(
+    'restore preserves a queued deletion and batches missing tasks',
+    () async {
+      final pending = SyncQueueItem(
+        id: 'old',
+        collection: 'tasks',
+        documentId: 'removed',
+        operation: SyncOperation.delete,
+      );
+      SharedPreferences.setMockInitialValues({
+        'sync_queue:batch': jsonEncode([
+          {...pending.toJson(), 'retryCount': 2},
+        ]),
+      });
+      final db = DatabaseService.getInstance();
+      await db.initialize();
+      await db.saveTasks([
+        task('removed'),
+        for (var i = 0; i < 40; i++) task('task$i'),
+      ]);
+      final cloud = FakeFirebaseFirestore();
+      final user = cloud.collection('users').doc('batch');
+      await user.set({'id': 'batch'});
+      final sync = SyncService.withStore(cloud, db.prefs);
+      addTearDown(sync.dispose);
+      await sync.setUser('batch', cloudEnabled: true);
+      await sync.fullSync();
+      expect(sync.lastSyncError, isNull);
+      expect(sync.pendingCount, 0);
+      expect((await user.collection('tasks').get()).docs.length, 40);
+      expect(
+        (await user.collection('tasks').doc('removed').get()).exists,
+        isFalse,
+      );
+      expect(
+        (await user.collection('tombstones').doc('tasks~removed').get()).exists,
+        isTrue,
+      );
+    },
   );
   test(
     'full sync restores, uploads, and respects a deletion across devices',
@@ -64,13 +105,19 @@ void main() {
         ),
         'remote',
       );
-      await ProfilePhoto.edit(Uint8List.fromList([1, 2, 3]));
+      await ProfilePhoto.edit(File('test/avatar.jpg').readAsBytesSync());
       await sync.fullSync();
       expect(sync.lastSyncError, isNull);
-      expect((await user.get()).data()?['customAvatar']['jpeg'], 'AQID');
+      expect(
+        (await user.get()).data()?['customAvatar']['jpeg'],
+        base64Encode(File('test/avatar.jpg').readAsBytesSync()),
+      );
       await db.prefs.remove(ProfilePhoto.key);
       await sync.fullSync();
-      expect(ProfilePhoto.record?['jpeg'], 'AQID');
+      expect(
+        ProfilePhoto.record?['jpeg'],
+        base64Encode(File('test/avatar.jpg').readAsBytesSync()),
+      );
       expect(ProfilePhoto.record?['pending'], false);
       await ProfilePhoto.edit(null);
       await sync.fullSync();
