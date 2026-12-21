@@ -81,7 +81,7 @@ class _NudgrAppState extends State<NudgrApp> {
 
       final database = DatabaseService.getInstance();
       await database.initialize();
-      _preferences = await SharedPreferences.getInstance();
+      _preferences = database.prefs;
       await ThemeProvider.initialize(_preferences, database.getDataOwnerUid());
       await Future.wait([
         StepsService.getInstance().initialize(),

@@ -1,6 +1,6 @@
 param(
-    [ValidateRange(44013, 2100000000)]
-    [int]$BuildNumber = 44013
+    [ValidateRange(49013, 2100000000)]
+    [int]$BuildNumber = 49013
 )
 $ErrorActionPreference = 'Stop'
 $key = $env:REVENUECAT_ANDROID_KEY

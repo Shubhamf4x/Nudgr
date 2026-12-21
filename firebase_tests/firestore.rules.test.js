@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RULES = fs.readFileSync(path.resolve(__dirname, '../firestore.rules'), 'utf8');
+const avatarJpeg=fs.readFileSync(path.resolve(__dirname, '../test/avatar.jpg')).toString('base64');
 const UID_A = 'uid-a-111111';
 const UID_B = 'uid-b-222222';
 
@@ -430,7 +431,7 @@ describe('reinstall sync', () => {
     const path = 'users/uid-a-111111';
     const ref = authedDb(UID_A).doc(path);
     await assertSucceeds(ref.set(profileData(UID_A,'owner@example.com')));
-    const customAvatar = {jpeg:'aGVsbG8=', revision:'2026-12-02T00:00:00Z'};
+    const customAvatar = {jpeg:avatarJpeg, revision:'2026-12-02T00:00:00Z'};
     await assertSucceeds(ref.set({customAvatar}, {merge:true}));
     const fresh = await assertSucceeds(authedDb(UID_A).doc(path).get());
     if (fresh.data().customAvatar.jpeg !== customAvatar.jpeg) throw Error('Photo missing');
@@ -511,5 +512,26 @@ describe('private website request inbox', () => {
     }
     await assertFails(db.doc('privacyRequests/random').set(valid()));
     await assertFails(db.doc(path + '/more/data').set(valid()));
+  });
+});
+
+describe('current sync schema', () => {
+  it('preserves legacy fields during profile changes', async () => {
+    const ref = authedDb(UID_A).doc('users/' + UID_A);
+    await testEnv.withSecurityRulesDisabled(ctx => ctx.firestore().doc(ref.path).set({
+      ...profileData(UID_A, 'a@example.com'), legacy: true
+    }));
+    await assertSucceeds(ref.update({displayName:'Updated'}));
+    await assertFails(ref.update({legacy:false}));
+    await assertFails(ref.update({customAvatar:{jpeg:'invalid',revision:'2026-02-01'}}));
+  });
+  it('applies the task schema to edits as well as creation', async () => {
+    const ref = authedDb(UID_A).doc('users/' + UID_A + '/tasks/task-1');
+    await assertSucceeds(ref.set(taskData(UID_A)));
+    await assertSucceeds(ref.update({isCompleted:true}));
+    await assertSucceeds(ref.update({dueDate:'2026-02-04T09:30:00.123456Z'}));
+    await assertFails(ref.update({dueDate:'invalid'}));
+    await assertFails(ref.update({priority:'other'}));
+    await assertFails(ref.update({extra:true}));
   });
 });

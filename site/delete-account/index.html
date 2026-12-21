@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://firestore.googleapis.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Request deletion of your Nudgr account and data, even without the app.">
 <meta name="referrer" content="no-referrer">
@@ -18,6 +18,7 @@
 <section class="panel"><h2>Request full deletion</h2>
 <p>Enter the email you used to sign in. You can also use this form for privacy questions.</p>
 <form id="request" method="post">
+<input hidden name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <label for="type">Request</label>
 <select id="type"><option value="delete">Delete my account and data</option><option value="access">Access my data</option><option value="correct">Correct my data</option><option value="privacy">Ask a privacy question</option></select>
 <label for="email">Account email</label>
@@ -26,7 +27,7 @@
 <button class="cta" disabled>Send request</button>
 <p role="status" aria-live="polite" id="status"></p>
 <noscript>Enable JavaScript to send a request.</noscript>
-</form><script src="../assets/request.js" defer></script>
+</form><script src="../assets/request.js?v=2" defer></script>
 <p><small>We may ask you to confirm ownership. Never send passwords, verification codes or payment details.</small></p>
 </section>
 <h2>Delete from the app</h2>

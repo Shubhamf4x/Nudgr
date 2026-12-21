@@ -22,6 +22,10 @@ void main() {
     await service.initialize();
     expect(service.getStepHistory().single.stepCount, 71);
     expect(service.getStepHistory().single.hourly, [71, 0]);
+    await service.mergeCloudSteps({'2026-01-01': 90, '2026-01-02': 200});
+    await service.mergeCloudSteps({'2026-01-01': 40, '2026-01-02': 100});
+    expect(service.getStepHistory().map((day) => day.stepCount), [90, 200]);
+    expect(service.getStepHistory().first.hourly, [71, 0]);
   });
 
   test(

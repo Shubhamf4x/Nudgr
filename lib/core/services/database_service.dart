@@ -77,6 +77,7 @@ class DatabaseService {
   String? _readRecords(String key) => _latest[key] ?? _prefs!.getString(key);
   Future<void> _writeRecords(String key, List<Map<String, dynamic>> records) {
     final snapshot = jsonEncode(records);
+    if (_latest[key] == snapshot) return _pendingWrites[key]!;
     _latest[key] = snapshot;
     final previous = _pendingWrites[key] ?? Future<void>.value();
     late final Future<void> write;
