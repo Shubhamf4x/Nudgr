@@ -2,6 +2,8 @@ import '../../core/theme/app_text_styles.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/color_constants.dart';
@@ -180,6 +182,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     _saving = true;
     try {
       await context.read<TasksProvider>().updateTask(task);
+      if (mounted &&
+          task.dueTime?.isAfter(DateTime.now()) == true &&
+          !task.isCompleted &&
+          defaultTargetPlatform == TargetPlatform.android) {
+        await _offerAlertSettings();
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
@@ -191,6 +199,35 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       }
     } finally {
       _saving = false;
+    }
+  }
+
+  Future<void> _offerAlertSettings() async {
+    try {
+      final enabled = await Permission.notification.isGranted;
+      if (enabled && await Permission.scheduleExactAlarm.isGranted) return;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enabled
+                ? 'Allow alarms and reminders for on-time task alerts.'
+                : 'Enable notifications to see upcoming tasks.',
+          ),
+          action: SnackBarAction(
+            label: 'Settings',
+            onPressed: () async {
+              if (enabled) {
+                await Permission.scheduleExactAlarm.request();
+              } else {
+                await openAppSettings();
+              }
+            },
+          ),
+        ),
+      );
+    } on Exception {
+      return;
     }
   }
 

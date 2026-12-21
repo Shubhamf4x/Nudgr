@@ -56,9 +56,9 @@ class StepTrackingService : Service(), SensorEventListener {
         MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter, todayKey, active, hours.copyOf()))
     }
 
-    private val shoe by lazy {
+    private val dove by lazy {
         val bitmap = createBitmap(128, 128)
-        val drawable = getDrawable(R.drawable.ic_step_badge)!!
+        val drawable = getDrawable(R.drawable.nudgr_icon)!!
         drawable.setBounds(0, 0, bitmap.width, bitmap.height)
         drawable.draw(Canvas(bitmap))
         bitmap
@@ -221,8 +221,8 @@ class StepTrackingService : Service(), SensorEventListener {
         return builder
             .setContentTitle(resources.getQuantityString(R.plurals.daily_step_count, steps, steps))
             .setContentText(getString(R.string.daily_step_target, goal))
-            .setSmallIcon(R.drawable.ic_step)
-            .setLargeIcon(shoe)
+            .setSmallIcon(R.drawable.ic_nudgr_notification)
+            .setLargeIcon(dove)
             .setContentIntent(openApp)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_SERVICE)

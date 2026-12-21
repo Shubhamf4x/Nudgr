@@ -31,10 +31,22 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        NotificationService.refreshUpcoming().catchError((Object e) {
+          if (kDebugMode) debugPrint('Task notification refresh failed');
+        }),
+      );
+    }
+  }
+
   StreamSubscription<void>? _restore;
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _restore?.cancel();
     super.dispose();
   }
@@ -45,6 +57,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _restore = SyncService.getInstance().restored.listen((_) {
       if (!mounted) return;
       unawaited(

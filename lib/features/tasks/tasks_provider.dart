@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:uuid/uuid.dart';
 
 import '../../shared/models/task_model.dart';
@@ -108,6 +109,10 @@ class TasksProvider extends ChangeNotifier {
 
   Future<void> _scheduleTaskAlerts(TaskModel task) async {
     try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await _refreshAndroidAlerts();
+        return;
+      }
       await NotificationService.getInstance().cancelTaskNotification(task.id);
       await NotificationService.getInstance().cancelTaskReminder(task.id);
       if (task.isCompleted) return;
@@ -136,12 +141,24 @@ class TasksProvider extends ChangeNotifier {
     await _scheduleTaskAlerts(task);
   }
 
+  Future<void> _refreshAndroidAlerts() async {
+    try {
+      await NotificationService.getInstance().restoreAlerts(_state.tasks);
+    } on Exception {
+      return;
+    }
+  }
+
   Future<void> deleteTask(String taskId) async {
     await Future.wait([
       _db.deleteTask(taskId),
       _sync.deleteTaskFromFirestore(taskId),
     ]);
     await loadData();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _refreshAndroidAlerts();
+      return;
+    }
     final notifications = NotificationService.getInstance();
     await notifications.cancelTaskNotification(taskId);
     await notifications.cancelTaskReminder(taskId);
@@ -178,7 +195,9 @@ class TasksProvider extends ChangeNotifier {
     ]);
     await loadData();
     await _scheduleTaskAlerts(updated);
-    if (insert) await _scheduleTaskAlerts(next);
+    if (insert && defaultTargetPlatform != TargetPlatform.android) {
+      await _scheduleTaskAlerts(next);
+    }
   }
 
   Future<void> addCategory(CategoryModel category) async {

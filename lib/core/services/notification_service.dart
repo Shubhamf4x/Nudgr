@@ -2,6 +2,8 @@ import '../../shared/models/task_model.dart';
 
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 
 import 'package:flutter/material.dart';
@@ -101,7 +103,7 @@ class NotificationService {
       }
 
       const androidSettings = AndroidInitializationSettings(
-        '@mipmap/ic_launcher',
+        'ic_nudgr_notification',
       );
       const iosSettings = DarwinInitializationSettings(
         requestAlertPermission: false,
@@ -146,18 +148,28 @@ class NotificationService {
     return work;
   }
 
+  static const _androidTasks = MethodChannel('com.nudgr.nudgr/tasks');
+
+  static Future<void> refreshUpcoming() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _androidTasks.invokeMethod<void>('refresh');
+    }
+  }
+
   Future<void> restoreAlerts(List<TaskModel> tasks) =>
       _queueAlertWork((revision) => _restoreAlerts(tasks, revision));
 
   Future<void> _restoreAlerts(List<TaskModel> tasks, int revision) async {
     if (revision != _alertRevision) return;
+    await refreshUpcoming();
     final pending = await _localNotifications.pendingNotificationRequests();
     final wanted = <int>{};
     final now = DateTime.now();
     for (final task in tasks.where((t) => !t.isCompleted)) {
       if (revision != _alertRevision) return;
       final id = task.id.hashCode.abs() % 2147483647;
-      if (task.dueTime?.isAfter(now) == true) {
+      if (defaultTargetPlatform != TargetPlatform.android &&
+          task.dueTime?.isAfter(now) == true) {
         wanted.add(id);
         await scheduleTaskNotification(
           task.id,
@@ -167,7 +179,12 @@ class NotificationService {
         );
       }
       if (revision != _alertRevision) return;
-      if (task.reminderTime?.isAfter(now) == true) {
+      if (task.reminderTime?.isAfter(now) == true &&
+          (defaultTargetPlatform != TargetPlatform.android ||
+              task.dueTime == null ||
+              task.reminderTime!.isBefore(
+                task.dueTime!.subtract(const Duration(minutes: 5)),
+              ))) {
         wanted.add(id + 1);
         await scheduleTaskReminder(
           task.id,
@@ -186,8 +203,12 @@ class NotificationService {
     }
   }
 
-  Future<void> suspendAccountAlerts() =>
-      _queueAlertWork((_) => _localNotifications.cancelAll());
+  Future<void> suspendAccountAlerts() => _queueAlertWork((_) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _androidTasks.invokeMethod<void>('suspend');
+    }
+    await _localNotifications.cancelAll();
+  });
 
   void reloadForOwner() {
     _notifications = [];
@@ -288,7 +309,7 @@ class NotificationService {
           channelDescription: 'Notifications for task due times',
           importance: Importance.high,
           priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
+          icon: 'ic_nudgr_notification',
           enableVibration: true,
           enableLights: true,
           styleInformation: BigTextStyleInformation(''),
@@ -343,7 +364,7 @@ class NotificationService {
           channelDescription: 'Notifications for task due times',
           importance: Importance.high,
           priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
+          icon: 'ic_nudgr_notification',
           enableVibration: true,
           enableLights: true,
         ),
@@ -416,7 +437,7 @@ class NotificationService {
           ],
         ),
         content: Text(
-          'Allow Nudgr to send task reminders and step goal alerts.',
+          'Get a reminder five minutes before timed tasks and alerts for step goals.',
           style: AppTextStyles.googleSans(
             fontSize: 14,
             color: Theme.of(dialogContext).textTheme.bodySmall?.color,
@@ -455,7 +476,7 @@ class NotificationService {
       try {
         await Permission.notification.request();
         if (defaultTargetPlatform == TargetPlatform.android) {
-          await Permission.scheduleExactAlarm.request();
+          await refreshUpcoming();
         }
       } catch (_) {}
     }

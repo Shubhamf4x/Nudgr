@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../shared/models/task_model.dart';
 import '../../shared/models/note_model.dart';
 import '../../core/services/database_service.dart';
@@ -97,9 +98,8 @@ class HomeProvider extends ChangeNotifier {
 
     final thirtyDaysAgo = now.subtract(const Duration(days: 30));
     final recent30Tasks = tasks.where((t) {
-      if (t.createdAt.isAfter(thirtyDaysAgo)) return true;
-      if (t.completedAt != null && t.completedAt!.isAfter(thirtyDaysAgo)) return true;
-      return false;
+      return t.createdAt.isAfter(thirtyDaysAgo) ||
+          (t.completedAt?.isAfter(thirtyDaysAgo) ?? false);
     }).toList();
     final completed30Days = recent30Tasks.where((t) => t.isCompleted).length;
     final completionRate = recent30Tasks.isNotEmpty
@@ -139,7 +139,8 @@ class HomeProvider extends ChangeNotifier {
       final weekEnd = now.subtract(Duration(days: i * 7));
       final weekTasks = tasks.where((t) {
         if (t.completedAt == null) return false;
-        return t.completedAt!.isAfter(weekStart) && t.completedAt!.isBefore(weekEnd);
+        return t.completedAt!.isAfter(weekStart) &&
+            t.completedAt!.isBefore(weekEnd);
       }).toList();
       weekly.add(weekTasks.length.toDouble());
     }
@@ -170,21 +171,5 @@ class HomeProvider extends ChangeNotifier {
     }
 
     return daily;
-  }
-
-  Future<void> toggleTask(TaskModel task) async {
-    final updated = task.copyWith(
-      isCompleted: !task.isCompleted,
-      completedAt: !task.isCompleted ? DateTime.now() : null,
-      updatedAt: DateTime.now(),
-      isSynced: false,
-    );
-    await _db.saveTask(updated);
-    await loadData(_state.userName);
-  }
-
-  Future<void> deleteTask(String taskId) async {
-    await _db.deleteTask(taskId);
-    await loadData(_state.userName);
   }
 }
