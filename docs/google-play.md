@@ -11,13 +11,13 @@ Google Play handles payment. RevenueCat verifies purchases. Firebase Spark store
 
 ## 2. Prepare the first internal build
 
-From the project root on Windows, run the following with the existing Android signing configuration and Firebase configuration installed. The helper prompts for the public SDK key and builds version 1.7.0 (44013). Increase the number for each subsequent upload.
+From the project root on Windows, run the following with the existing Android signing configuration and Firebase configuration installed. The helper prompts for the public SDK key and builds version 1.7.0 (54014). Increase the number for each subsequent upload.
 
 ```powershell
-./tool/build-play.ps1 -BuildNumber 44013
+./tool/build-play.ps1 -BuildNumber 54014
 ```
 
-The output is `build/app/outputs/bundle/release/app-release.aab`. Discard earlier billing bundles from your upload plans. In particular 44012 required a Cloud Function. A build made without the SDK key cannot run checkout. Ordinary builds omit the Play flag and stay free.
+The output is `build/app/outputs/bundle/release/app-release.aab`. Use build 54014 or newer for internal testing. Earlier bundles predate the latest GitHub release and have lower version codes. A build made without the SDK key cannot run checkout. Ordinary builds omit the Play flag and stay free.
 
 Use [Play App Signing](https://developer.android.com/studio/publish/app-signing) with the existing Nudgr app signing key through Google's secure import process before accepting any default key. A different signing certificate prevents in-place upgrades from the current GitHub APK. Add the Play app signing SHA-1 and SHA-256 to the Android app in Firebase, retaining existing fingerprints. Check Google sign-in and App Check. Upload the bundle to internal testing. Both editions have the same package, so installing a Play update over a GitHub installation switches that installation to the Play trial.
 
