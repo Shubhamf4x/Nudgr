@@ -26,6 +26,16 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.nudgr.nudgr/tasks")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "refresh", "suspend" -> TaskAlarmReceiver.refresh(this, call.method == "suspend") {
+                        runOnUiThread { result.success(null) }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         val sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
 
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STEP_CHANNEL)
@@ -124,7 +134,7 @@ class MainActivity : FlutterActivity() {
         }
         if (androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             manager.notify(4243, androidx.core.app.NotificationCompat.Builder(this, channel)
-                .setSmallIcon(R.drawable.ic_step).setContentTitle(title).setContentText(body)
+                .setSmallIcon(R.drawable.ic_nudgr_notification).setContentTitle(title).setContentText(body)
                 .setAutoCancel(true).build())
         }
     }
