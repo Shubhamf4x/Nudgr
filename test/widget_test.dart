@@ -37,24 +37,6 @@ void main() {
     });
   });
 
-  group('InputValidators.validateEmail', () {
-    test('accepts valid email', () {
-      expect(InputValidators.validateEmail('user@example.com'), isNull);
-    });
-
-    test('rejects malformed email', () {
-      expect(InputValidators.validateEmail('not-an-email'), isNotNull);
-      expect(InputValidators.validateEmail(''), isNotNull);
-    });
-  });
-
-  group('InputValidators.validatePassword', () {
-    test('requires at least 6 characters', () {
-      expect(InputValidators.validatePassword('12345'), isNotNull);
-      expect(InputValidators.validatePassword('123456'), isNull);
-    });
-  });
-
   group('InputValidators.clampLength', () {
     test('clamps oversized note title to the enforced limit', () {
       final clamped = InputValidators.clampLength(

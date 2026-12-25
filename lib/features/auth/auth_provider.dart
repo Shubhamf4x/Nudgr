@@ -92,7 +92,6 @@ class AuthProvider extends ChangeNotifier {
     }
     await _db.activateOwner(uid, owner);
     final notifications = NotificationService.getInstance();
-    notifications.reloadForOwner();
     await _syncService.setUser(uid, cloudEnabled: cloudSyncEnabled);
     unawaited(_restoreReminders(notifications));
   }

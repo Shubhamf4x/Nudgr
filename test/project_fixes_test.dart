@@ -145,7 +145,13 @@ void main() {
         now = now.add(const Duration(minutes: 10));
         focus.refresh();
         expect(focus.state.completedSessions, count);
-        expect(focus.state.totalFocusMinutes, count);
+        expect(
+          focus.state.sessions.fold<int>(
+            0,
+            (sum, s) => sum + s.actualDurationMinutes,
+          ),
+          count,
+        );
         expect(focus.state.currentSession, count);
       }
     },
@@ -201,7 +207,7 @@ void main() {
       expect(db.getTasks().single.id, 'keep');
       await focus.loadData();
       expect(focus.state.currentSession, 0);
-      expect(focus.state.totalFocusMinutes, 0);
+      expect(focus.state.sessions, isEmpty);
       focus.start();
       now = now.add(const Duration(minutes: 2));
       focus.refresh();

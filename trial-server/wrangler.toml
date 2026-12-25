@@ -1,3 +1,8 @@
 name = "nudgr-trials"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "54023"
+simple = { limit = 60, period = 60 }

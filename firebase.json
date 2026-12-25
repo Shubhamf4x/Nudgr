@@ -1,7 +1,4 @@
 {
-  "functions": {
-    "source": "functions"
-  },
   "firestore": {
     "rules": "firestore.rules"
   },
@@ -11,12 +8,6 @@
     },
     "ui": {
       "enabled": false
-    },
-    "auth": {
-      "port": 9099
-    },
-    "functions": {
-      "port": 5001
     }
   }
 }

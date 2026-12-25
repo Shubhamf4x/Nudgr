@@ -64,3 +64,5 @@ node_modules/
 **/firebase-admin*.json
 
 .wrangler/
+/nudgr-handoff.md
+/nudgr-live-rules-backup.rules

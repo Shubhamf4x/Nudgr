@@ -76,10 +76,6 @@ class FocusState {
   double get progress =>
       totalSeconds > 0 ? 1.0 - (remainingSeconds / totalSeconds) : 0.0;
 
-  int get totalFocusMinutes => sessions
-      .where((s) => s.sessionType == 'focus' && s.isCompleted)
-      .fold(0, (sum, s) => sum + s.actualDurationMinutes);
-
   int get completedSessions =>
       sessions.where((s) => s.sessionType == 'focus' && s.isCompleted).length;
 

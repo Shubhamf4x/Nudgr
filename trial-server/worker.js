@@ -60,6 +60,11 @@ async function handle(request, env) {
   const { pathname } = new URL(request.url);
   if (request.method !== 'POST') return reply(405, { error: 'method' });
   if (!env.REVENUECAT_SECRET_KEY) return reply(503, { error: 'setup' });
+  if (Number(request.headers.get('Content-Length')) > 65536) return reply(413, { error: 'size' });
+  if (env.LIMIT && pathname !== '/webhook') {
+    const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (!(await env.LIMIT.limit({ key })).success) return reply(429, { error: 'rate' });
+  }
   const text = await request.text();
   if (text.length > 65536) return reply(413, { error: 'size' });
 

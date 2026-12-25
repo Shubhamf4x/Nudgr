@@ -108,14 +108,6 @@ class NotesProvider extends ChangeNotifier {
     await loadData();
   }
 
-  Future<void> addCategory(CategoryModel category) async {
-    await Future.wait([
-      _db.saveCategory(category),
-      _sync.saveCategoryToFirestore(category),
-    ]);
-    await loadData();
-  }
-
   void updateSearch(String query) {
     _state = _state.copyWith(searchQuery: query);
     notifyListeners();

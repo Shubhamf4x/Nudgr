@@ -4,7 +4,7 @@
 
 Firebase Authentication handles email and Google sign-in. A local profile can reopen only if it matches the Firebase session and the user has not signed out. Local records can remain on the device after sign-out.
 
-The Firestore rules restrict profiles to the owner. Private sync collections also require Google sign-in. The profile photo syncs through the profile document. This project does not use Cloud Storage. Its fallback rules deny client access.
+The Firestore rules restrict profiles to the owner. Private sync collections also require Google or password sign-in. The profile photo syncs through the profile document. This project does not use Cloud Storage or Cloud Functions.
 
 Username sign-in resolves an exact, unique saved password profile locally. Firebase verifies the password and the app checks that the resulting ID matches the saved account. First sign-in on another device requires email or Google. Existing sessions retain their Firebase identity.
 
@@ -18,16 +18,14 @@ Keep signing keys, passwords, administrative credentials, debug logs and local c
 
 ## Local verification
 
-Use Flutter and Android tooling for the app. Firebase CLI 16 needs Java 25 for the emulators. Use Node 22 for the functions runtime.
+Use Flutter and Android tooling for the app. Firebase CLI 16 needs Java 25 for the emulators.
 
 ```sh
 flutter analyze
 flutter test
-npm --prefix functions ci
-npm --prefix functions audit
 npm --prefix firebase_tests ci
 npm --prefix firebase_tests audit
-firebase_tests/node_modules/.bin/firebase emulators:exec --project demo-nudgr --only auth,firestore,functions "npm --prefix firebase_tests test && node functions/test/account_cleanup.js"
+firebase_tests/node_modules/.bin/firebase emulators:exec --project demo-nudgr --only firestore "npm --prefix firebase_tests test"
 ```
 
-The emulator tests cover access rules and account cleanup using synthetic users. The cleanup function removes the deleted account's Firestore subtree and matching username claims. Verify deployment separately. Publishing an APK or pushing source does not update Firebase rules, functions or console settings.
+The emulator tests cover the access rules using synthetic users. The app itself deletes an account's Firestore records and username claim before removing the sign-in. Verify deployment separately. Publishing an APK or pushing source does not update Firebase rules or console settings.

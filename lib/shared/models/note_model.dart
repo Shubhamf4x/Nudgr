@@ -29,7 +29,8 @@ class NoteModel extends Equatable {
     this.isSynced = true,
   });
 
-  String get preview => content.length > 100 ? content.substring(0, 100) : content;
+  String get preview =>
+      content.length > 100 ? content.substring(0, 100) : content;
 
   factory NoteModel.fromJson(Map<String, dynamic> json) => NoteModel(
     id: json['id'] as String,
@@ -37,7 +38,9 @@ class NoteModel extends Equatable {
     content: json['content'] as String,
     categoryId: json['categoryId'] as String?,
     categoryName: json['categoryName'] as String?,
-    tags: (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ?? [],
+    tags:
+        (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+        [],
     isPinned: json['isPinned'] as bool? ?? false,
     isArchived: json['isArchived'] as bool? ?? false,
     userId: json['userId'] as String,

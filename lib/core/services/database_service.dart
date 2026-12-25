@@ -175,23 +175,6 @@ class DatabaseService {
         .toList();
   }
 
-  Future<void> saveCategory(CategoryModel category) async {
-    final categories = getCategories();
-    final index = categories.indexWhere((c) => c.id == category.id);
-    if (index >= 0) {
-      categories[index] = category;
-    } else {
-      categories.add(category);
-    }
-    await saveCategories(categories);
-  }
-
-  Future<void> deleteCategory(String categoryId) async {
-    final categories = getCategories();
-    categories.removeWhere((c) => c.id == categoryId);
-    await saveCategories(categories);
-  }
-
   Future<void> saveFocusSessions(List<FocusSessionModel> sessions) async {
     final jsonList = sessions.map((s) => s.toJson()).toList();
     await _writeRecords(_focusSessionsKey, jsonList);
@@ -382,29 +365,6 @@ class DatabaseService {
     ]) {
       await _prefs!.remove(k);
     }
-  }
-
-  Future<void> clearAll() async {
-    await _prefs!.remove(_tasksKey);
-    await _prefs!.remove(_notesKey);
-    await _prefs!.remove(_categoriesKey);
-    await _prefs!.remove(_focusSessionsKey);
-    await _prefs!.remove('profile_photo_v1');
-    await _prefs!.remove('profile_image_path');
-    await _prefs!.remove(_foodKey);
-    await _prefs!.remove(_targetsKey);
-    await _prefs!.remove(_targetsTimeKey);
-    await _prefs!.remove('focus_durations');
-    await _prefs!.remove('focus_timer');
-    for (final key in _prefs!.getKeys().where(
-      (k) =>
-          k == 'conversations' ||
-          k.startsWith('messages_') ||
-          k.startsWith('nudgr_chat_'),
-    )) {
-      await _prefs!.remove(key);
-    }
-    await _prefs!.remove(_dataOwnerKey);
   }
 
   static const String _dataOwnerKey = 'local_data_owner_uid';

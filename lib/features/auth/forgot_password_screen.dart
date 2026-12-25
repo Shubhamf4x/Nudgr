@@ -1,6 +1,8 @@
 import '../../core/theme/app_text_styles.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/constants/color_constants.dart';
 import '../../shared/widgets/nudgr_button.dart';
 import '../../shared/widgets/nudgr_text_field.dart';
@@ -153,10 +155,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         const SizedBox(height: 8),
         Text(
           "We've sent a password reset link to",
-          style: AppTextStyles.googleSans(
-            fontSize: 15,
-            color: Colors.grey,
-          ),
+          style: AppTextStyles.googleSans(fontSize: 15, color: Colors.grey),
         ),
         const SizedBox(height: 4),
         Text(
