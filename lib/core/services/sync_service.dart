@@ -6,6 +6,7 @@ import 'profile_photo.dart';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show protected;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,7 @@ import '../../shared/models/task_model.dart';
 import '../../shared/models/note_model.dart';
 import '../../shared/models/category_model.dart';
 import '../../shared/models/focus_session_model.dart';
+import '../../shared/models/food_entry.dart';
 import 'database_service.dart';
 import 'auth_service.dart';
 import 'steps_service.dart';
@@ -259,11 +261,11 @@ class SyncService {
     _status = SyncStatus.syncing;
     try {
       do {
+        Object? failure;
         if (_restore) {
           _restore = false;
-          await _pull(user);
+          failure = await _pull(user);
         }
-        Object? failure;
         for (final item in List.of(_queue)) {
           if (_currentUserId != uid || !_isOnline) return;
           if (!_queue.contains(item)) continue;
@@ -354,10 +356,15 @@ class SyncService {
     });
   }
 
-  Future<void> _pull(DocumentReference<Map<String, dynamic>> user) async {
+  @protected
+  Future<QuerySnapshot<Map<String, dynamic>>> readRecords(
+    CollectionReference<Map<String, dynamic>> records,
+  ) => records.get(const GetOptions(source: Source.server));
+
+  Future<Object?> _pull(DocumentReference<Map<String, dynamic>> user) async {
     const server = GetOptions(source: Source.server);
     final markers = await user.collection('tombstones').get(server);
-    if (user.id != _currentUserId) return;
+    if (user.id != _currentUserId) return null;
     final deleted = <String, Set<String>>{};
     for (final doc in markers.docs) {
       final type = doc.data()['type'] as String;
@@ -374,7 +381,7 @@ class SyncService {
       Future<void> Function(List<T>) save,
     ) async {
       if (_currentUserId != user.id) return;
-      final remote = await user.collection(name).get(server);
+      final remote = await readRecords(user.collection(name));
       if (_currentUserId != user.id) return;
       final local = {for (final e in read()) encode(e)['id'] as String: e};
       final missing = local.keys.toSet();
@@ -449,9 +456,9 @@ class SyncService {
       FocusSessionModel.fromJson,
       _db.saveFocusSessions,
     );
-    if (user.id != _currentUserId) return;
+    if (user.id != _currentUserId) return null;
     final days = await user.collection('steps').get(server);
-    if (user.id != _currentUserId) return;
+    if (user.id != _currentUserId) return null;
     final cloudDays = <String, int>{};
     for (final day in days.docs) {
       final count = day.data()['stepCount'];
@@ -461,18 +468,40 @@ class SyncService {
     }
     final steps = StepsService.getInstance();
     await steps.mergeCloudSteps(cloudDays);
-    if (user.id != _currentUserId) return;
+    if (user.id != _currentUserId) return null;
     await _queueMissing(user.id, 'steps', [
       for (final day in steps.getStepHistory())
         if (day.stepCount > (cloudDays[day.date] ?? 0))
           {'id': day.date, 'date': day.date, 'stepCount': day.stepCount},
     ]);
-    if (user.id != _currentUserId) return;
+    if (user.id != _currentUserId) return null;
     final profile = (await user.get(server)).data();
-    if (user.id != _currentUserId) return;
+    if (user.id != _currentUserId) return null;
     if (profile != null) AuthService.getInstance().mergeCloudProfile(profile);
     await _syncPhoto(user, profile);
+    if (user.id != _currentUserId) return null;
+    Object? denied;
+    try {
+      await merge(
+        'food_entries',
+        _db.getFoodDiary,
+        (e) => e.toJson(),
+        FoodEntry.fromJson,
+        _db.saveFoodDiary,
+      );
+      await merge<Map<String, dynamic>>(
+        'nutrition',
+        _db.getTargetRecords,
+        (row) => row,
+        (row) => row..remove('isSynced'),
+        _db.saveTargetRecords,
+      );
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      denied = e;
+    }
     if (user.id == _currentUserId) _changes.add(null);
+    return denied;
   }
 
   Future<void> _syncPhoto(
@@ -563,6 +592,16 @@ class SyncService {
       _enqueue('focus_sessions', value.id, value.toJson());
   Future<void> deleteFocusSessionsFromFirestore(Set<String> ids) =>
       _enqueueRecords('focus_sessions', ids, null);
+  Future<void> saveFoodToFirestore(FoodEntry value) =>
+      _enqueue('food_entries', value.id, value.toJson());
+  Future<void> deleteFoodFromFirestore(String id) =>
+      _enqueue('food_entries', id, null);
+  Future<void> saveTargetsToFirestore() async {
+    for (final row in _db.getTargetRecords()) {
+      await _enqueue('nutrition', 'targets', row);
+    }
+  }
+
   void dispose() {
     _retry?.cancel();
     _connectivitySubscription?.cancel();

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../core/services/sync_service.dart';
 import 'tasks/tasks_provider.dart';
 import '../core/services/database_service.dart';
+import 'auth/auth_provider.dart';
 import 'home/home_provider.dart';
 import 'notes/notes_provider.dart';
 import 'focus/focus_provider.dart';
@@ -67,8 +68,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               if (kDebugMode) debugPrint('Reminder restore failed: $e');
             }),
       );
+      final auth = context.read<AuthProvider>()..reloadUser();
       final home = context.read<HomeProvider>();
-      home.loadData(home.state.userName);
+      home.loadData(auth.user?.displayName ?? home.state.userName);
       context.read<TasksProvider>().loadData();
       context.read<NotesProvider>().loadData();
       context.read<FocusProvider>().loadData();

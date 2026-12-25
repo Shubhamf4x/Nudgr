@@ -1,6 +1,6 @@
 # Nudgr on Google Play
 
-Google Play handles payment. RevenueCat verifies purchases. Firebase Spark stores the trial start and a random customer ID. Billing uses no Cloud Functions. GitHub downloads remain free. Apple billing is disabled.
+Google Play handles payment. RevenueCat verifies purchases. Firebase Spark stores a random customer ID. A small Cloudflare Worker turns off trial renewal. Billing uses no Cloud Functions. GitHub downloads remain free. Apple billing is disabled.
 
 ## 1. Create the two accounts
 
@@ -11,15 +11,15 @@ Google Play handles payment. RevenueCat verifies purchases. Firebase Spark store
 
 ## 2. Prepare the first internal build
 
-From the project root on Windows, run the following with the existing Android signing configuration and Firebase configuration installed. The helper prompts for the public SDK key and builds version 1.7.0 (54014). Increase the number for each subsequent upload.
+From the project root on Windows, run the following with the existing Android signing configuration and Firebase configuration installed. The helper prompts for the public SDK key and builds version 1.7.0. Set the trial server address from section 4 first. Without it, the build works but hides the 7 days trial link. Increase the number for each upload.
 
 ```powershell
-./tool/build-play.ps1 -BuildNumber 54014
+./tool/build-play.ps1 -BuildNumber 54019 -TrialServer https://YOUR_WORKER_ADDRESS
 ```
 
-The output is `build/app/outputs/bundle/release/app-release.aab`. Use build 54014 or newer for internal testing. Earlier bundles predate the latest GitHub release and have lower version codes. A build made without the SDK key cannot run checkout. Ordinary builds omit the Play flag and stay free.
+The output is `build/app/outputs/bundle/release/app-release.aab`. Use build 54019 or newer. A build made without the SDK key cannot run checkout. Ordinary builds omit the Play flag and stay free.
 
-Use [Play App Signing](https://developer.android.com/studio/publish/app-signing) with the existing Nudgr app signing key through Google's secure import process before accepting any default key. A different signing certificate prevents in-place upgrades from the current GitHub APK. Add the Play app signing SHA-1 and SHA-256 to the Android app in Firebase, retaining existing fingerprints. Check Google sign-in and App Check. Upload the bundle to internal testing. Both editions have the same package, so installing a Play update over a GitHub installation switches that installation to the Play trial.
+Use [Play App Signing](https://developer.android.com/studio/publish/app-signing) with the existing Nudgr app signing key through Google's secure import process before accepting any default key. A different signing certificate prevents in-place upgrades from the current GitHub APK. Add the Play app signing SHA-1 and SHA-256 to the Android app in Firebase, retaining existing fingerprints. Check Google sign-in and App Check. Upload the bundle to internal testing. Both editions have the same package, so installing a Play update over a GitHub installation switches that installation to the paid edition.
 
 ## 3. Match products in both dashboards
 
@@ -31,7 +31,7 @@ Create and activate [Google Play products](https://www.revenuecat.com/docs/getti
 | `nudgr_yearly` | Yearly subscription | `yearly` | ₹499 | Annual |
 | `nudgr_lifetime` | One-time non-consumable | — | ₹999 | Lifetime |
 
-Do not add an introductory offer or a second store trial. RevenueCat may display subscriptions as `nudgr_monthly:monthly` and `nudgr_yearly:yearly`.
+Add one offer to `nudgr_monthly`: offer ID `trial-7d`, new customer acquisition, a single free phase of seven days. Yearly has no offer. RevenueCat may display subscriptions as `nudgr_monthly:monthly` and `nudgr_yearly:yearly`.
 
 1. Import all three products into the RevenueCat product catalog.
 2. Create one [entitlement](https://www.revenuecat.com/docs/getting-started/entitlements) named `nudgr_pro` and attach all three products. This tells Nudgr which purchases unlock access.
@@ -39,18 +39,51 @@ Do not add an introductory offer or a second store trial. RevenueCat may display
 4. Under [restore behavior](https://www.revenuecat.com/docs/projects/restore-behavior) select **Keep with original App User ID**. Purchases stay with the original Nudgr account. Help users recover that account before deleting it. Deletion does not stop Play renewals.
 5. Review [RevenueCat pricing](https://www.revenuecat.com/pricing/) and set a reminder to monitor monthly tracked revenue. Google Play fees are separate. No Firebase billing upgrade is required for these purchases.
 
-## 4. Enable and verify the trial
+## 4. Set up the trial server
 
-Deploy the reviewed rules to the existing Firebase project before anyone signs in to the internal build. Check the project and compare the live rules first. This command replaces the project's Firestore rules.
+Google Play renews a free trial at the monthly price unless it is canceled. The Worker in `trial-server` cancels renewal right after a trial starts. It only cancels Google Play subscriptions that RevenueCat reports as active free trials. It keeps no data and has no dependencies.
+
+1. Create a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
+2. In RevenueCat, open **API keys** and create a **secret** key for API version **V1**. Enter it only in the Worker prompt below. Never put it in the app, chat or Git.
+3. From the `trial-server` folder run the following. The first opens a browser sign-in, the second prints the server address, and the last two ask for a value.
+
+```powershell
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put REVENUECAT_SECRET_KEY
+npx wrangler secret put WEBHOOK_SECRET
+```
+
+For `WEBHOOK_SECRET`, enter a long random password of your own.
+
+4. As a backup for phones that lose their connection after checkout, add a [RevenueCat webhook](https://www.revenuecat.com/docs/integrations/webhooks) to `https://YOUR_WORKER_ADDRESS/webhook`. Set its authorization header to the `WEBHOOK_SECRET` value.
+5. Build with the server address, as shown in section 2.
+
+The app checks that the server and its key work before it opens a trial checkout. If renewal is still on afterwards, the app shows a notice with a link to Google Play and retries every minute while open, and on each launch.
+
+## 5. Deploy the database rules
+
+Deploy the reviewed rules before anyone installs build 54019 or newer. Email sync, NutriTracker sync and in-app cloud deletion need them. Compare the live rules first. This command replaces the project's Firestore rules.
 
 ```powershell
 ./firebase_tests/node_modules/.bin/firebase.cmd deploy --only firestore:rules --project YOUR_PROJECT_ID
 ```
 
-The first signed-in Play session creates `users/{uid}/playTrial/access`. Only its owner can read it. Its start must match Firestore server time. Clients cannot change or delete it. Each Firebase account gets 168 hours, including existing accounts. Checkout requires an explicit purchase after expiry. The trial uses the RevenueCat request time for comparison. The app checks access on launch, resume, expiry and purchase. Offline access is cached for at most 24 hours and ends earlier at a known expiry. If the free Firestore quota is exhausted, new sessions may need to retry. The free GitHub edition remains available. The access gate protects the standard Play app experience. It does not restrict cloud data by subscription.
+The first signed-in Play session creates `users/{uid}/playTrial/access`, which holds the customer ID. Only its owner can read it, and the owner can delete it only within ten minutes of signing in again. Access is checked on launch, resume, expiry and purchase. Offline access is cached for at most 24 hours and ends earlier at a known expiry. The access gate protects the standard Play app experience. It does not restrict cloud data by subscription.
 
-Use [license testers on the internal track](https://developer.android.com/google/play/billing/test) and Play test payment methods. Check both sign-in methods, trial expiry, reinstall, account switching, and local records before and after upgrading. To reach checkout early, a Firebase administrator can move only a disposable tester's `startedAt` timestamp back eight days, then fully restart the app. Never edit the customer ID or real users' dates.
+## 6. Test before release
 
-Test each product with separate accounts. Verify pending, declined, acknowledged, renewed, canceled, refunded and restored purchases, including restoration on another phone. Verify the original account retains its purchases when another account tries to restore. Check RevenueCat's customer records and Play order status. Keep production on hold until these tests pass.
+Use [license testers on the internal track](https://developer.android.com/google/play/billing/test) and choose **Test card, always approves**. Google shortens a free trial to about three minutes for license testers.
 
-Review Play Data safety and deletion disclosures. On Spark the separate legacy account-cleanup Cloud Function cannot be deployed. Handle cloud deletion requests manually, including associated RevenueCat records where appropriate. Do not promise automatic server cleanup.
+Test the trial first, because Google does not document how an API cancellation affects a trial:
+
+1. Tap **7 days trial** and confirm that Google Play shows ₹0 today.
+2. Confirm that Nudgr opens. In Google Play subscriptions, the trial must show as canceled with an end date.
+3. Confirm that access lasts until that date, then the subscription page returns without the trial link.
+4. Confirm in Play Console that the order has no charge.
+
+If access ends as soon as renewal is canceled, or any charge appears, deactivate `trial-7d` in Play Console. The link disappears and paid plans keep working.
+
+Then test each product with separate accounts. Verify pending, declined, renewed, canceled, refunded and restored purchases, both sign-in methods, reinstall, account switching, and local records before and after upgrading. Verify the original account keeps its purchases when another account tries to restore. Keep production on hold until these tests pass.
+
+Review Play Data safety and deletion disclosures. Meal logs and nutrition targets now sync, so declare them. Deleting an account in the app removes its Firebase records. Delete RevenueCat customer records manually on request.

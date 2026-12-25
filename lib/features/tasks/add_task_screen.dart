@@ -172,7 +172,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       isCompleted: widget.existingTask?.isCompleted ?? false,
       completedAt: widget.existingTask?.completedAt,
       tags: widget.existingTask?.tags ?? [],
-      reminderTime: widget.existingTask?.reminderTime,
+      reminderTime: widget.existingTask?.dueDate != null && _dueDate == null
+          ? null
+          : widget.existingTask?.reminderTime,
       isSynced: false,
       userId: widget.existingTask?.userId ?? '',
       createdAt: widget.existingTask?.createdAt ?? now,
@@ -518,6 +520,11 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       borderColor: borderColor,
       labelColor: labelColor,
       onTap: _selectDate,
+      clearTooltip: 'Remove date',
+      onClear: () => setState(() {
+        _dueDate = null;
+        _dueTime = null;
+      }),
     );
   }
 
@@ -535,6 +542,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       borderColor: borderColor,
       labelColor: labelColor,
       onTap: _selectTime,
+      clearTooltip: 'Remove time',
+      onClear: () => setState(() => _dueTime = null),
     );
   }
 
@@ -623,6 +632,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     required Color borderColor,
     required Color labelColor,
     required VoidCallback onTap,
+    String? clearTooltip,
+    VoidCallback? onClear,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -650,11 +661,20 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 ),
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: labelColor.withValues(alpha: 0.4),
-            ),
+            if (isSet && onClear != null)
+              IconButton(
+                tooltip: clearTooltip,
+                onPressed: onClear,
+                icon: const Icon(Icons.close_rounded, size: 20),
+                color: labelColor,
+                visualDensity: VisualDensity.compact,
+              )
+            else
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: labelColor.withValues(alpha: 0.4),
+              ),
           ],
         ),
       ),
@@ -767,18 +787,26 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.circle_outlined,
-                    size: 16,
-                    color: labelColor.withValues(alpha: 0.4),
+                  Checkbox(
+                    value: subtask.isCompleted,
+                    semanticLabel: subtask.title,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (done) => setState(
+                      () => _subtasks[index] = subtask.copyWith(
+                        isCompleted: done ?? false,
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       subtask.title,
                       style: AppTextStyles.googleSans(
                         fontSize: 13,
                         color: labelColor,
+                        decoration: subtask.isCompleted
+                            ? TextDecoration.lineThrough
+                            : null,
                       ),
                     ),
                   ),

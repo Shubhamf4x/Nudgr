@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../../shared/models/focus_session_model.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/database_service.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/services/sync_service.dart';
 
 enum FocusMode {
@@ -105,16 +107,97 @@ class FocusProvider extends ChangeNotifier {
   final DatabaseService _db = DatabaseService.getInstance();
   final SyncService _sync;
   final DateTime Function() _now;
-  FocusProvider({DateTime Function()? now, SyncService? sync})
-    : _now = now ?? DateTime.now,
-      _sync = sync ?? SyncService.getInstance();
+  final void Function(DateTime? at, String title) _alert;
+  FocusProvider({
+    DateTime Function()? now,
+    SyncService? sync,
+    void Function(DateTime? at, String title)? alert,
+  }) : _now = now ?? DateTime.now,
+       _sync = sync ?? SyncService.getInstance(),
+       _alert = alert ?? NotificationService.setFocusAlert {
+    _restore();
+  }
+
+  static const _durationsKey = 'focus_durations';
+  static const _timerKey = 'focus_timer';
+
+  void _restore() {
+    final prefs = _db.prefsOrNull;
+    if (prefs == null) return;
+    try {
+      final saved = jsonDecode(prefs.getString(_durationsKey) ?? 'null');
+      if (saved is List && saved.length == 3) {
+        final minutes = [for (final v in saved) (v as int).clamp(1, 360)];
+        _state = _state.copyWith(
+          focusDuration: minutes[0],
+          shortBreak: minutes[1],
+          longBreak: minutes[2],
+        );
+      }
+      final timer = jsonDecode(prefs.getString(_timerKey) ?? 'null');
+      if (timer is! Map) return;
+      _mode = FocusMode.values.byName(timer['mode'] as String);
+      final deadline = DateTime.tryParse('${timer['deadline']}');
+      final total = timer['total'] as int;
+      final remaining = (timer['remaining'] as int).clamp(0, total);
+      _state = _state.copyWith(
+        status: deadline == null
+            ? FocusStatus.paused
+            : isBreak
+            ? FocusStatus.breakTime
+            : FocusStatus.running,
+        totalSeconds: total,
+        remainingSeconds: remaining,
+      );
+      if (deadline == null) return;
+      _deadline = deadline;
+      _startTicking();
+      _alert(deadline, isBreak ? 'Break finished' : 'Focus session complete');
+      scheduleMicrotask(refresh);
+    } catch (_) {
+      _state = _state.copyWith(
+        status: FocusStatus.idle,
+        totalSeconds: 0,
+        remainingSeconds: 0,
+      );
+      _forget();
+    }
+  }
+
+  void _remember() {
+    unawaited(
+      _db.prefsOrNull?.setString(
+        _timerKey,
+        jsonEncode({
+          'mode': _mode.name,
+          'total': _state.totalSeconds,
+          'remaining': _state.remainingSeconds,
+          'deadline': _deadline?.toIso8601String(),
+        }),
+      ),
+    );
+  }
+
+  void _forget() => unawaited(_db.prefsOrNull?.remove(_timerKey));
+
+  void _startTicking() {
+    _timer?.cancel();
+    _timer = Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) => refresh(),
+    );
+  }
+
   Timer? _timer;
   FocusState _state = const FocusState();
 
   FocusState get state => _state;
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }
@@ -159,21 +242,23 @@ class FocusProvider extends ChangeNotifier {
       status: isBreak ? FocusStatus.breakTime : FocusStatus.running,
     );
     _deadline = _now().add(Duration(seconds: _state.remainingSeconds));
-    _timer?.cancel();
-    _timer = Timer.periodic(
-      const Duration(milliseconds: 250),
-      (_) => refresh(),
-    );
+    _startTicking();
+    _remember();
+    _alert(_deadline, isBreak ? 'Break finished' : 'Focus session complete');
     notifyListeners();
   }
 
   void refresh() {
-    if (_deadline == null) return;
+    if (_disposed || _deadline == null) return;
     final millis = _deadline!.difference(_now()).inMilliseconds;
     if (millis <= 0) {
       _state = _state.copyWith(remainingSeconds: 0);
       if (!isBreak) {
-        _saveSession(actualMinutes: _state.totalSeconds ~/ 60, completed: true);
+        _saveSession(
+          actualMinutes: _state.totalSeconds ~/ 60,
+          completed: true,
+          end: _deadline!,
+        );
       }
       _idle();
     } else {
@@ -193,11 +278,14 @@ class FocusProvider extends ChangeNotifier {
     _timer?.cancel();
     _deadline = null;
     _state = _state.copyWith(status: FocusStatus.paused);
+    _remember();
+    _alert(null, '');
     notifyListeners();
   }
 
   Future<void> resetHistory() async {
     final sessions = _db.getFocusSessions();
+    _alert(null, '');
     final ids = sessions
         .where((s) => s.sessionType == 'focus')
         .map((s) => s.id)
@@ -218,14 +306,18 @@ class FocusProvider extends ChangeNotifier {
     refresh();
     if (!isBreak && _state.status != FocusStatus.idle) {
       final elapsed = (_state.totalSeconds - _state.remainingSeconds) ~/ 60;
-      if (elapsed > 0) _saveSession(actualMinutes: elapsed, completed: false);
+      if (elapsed > 0) {
+        _saveSession(actualMinutes: elapsed, completed: false, end: _now());
+      }
     }
+    _alert(null, '');
     _idle();
   }
 
   void _idle() {
     _timer?.cancel();
     _deadline = null;
+    _forget();
     _state = _state.copyWith(
       status: FocusStatus.idle,
       totalSeconds: 0,
@@ -234,9 +326,13 @@ class FocusProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _saveSession({required int actualMinutes, required bool completed}) {
+  void _saveSession({
+    required int actualMinutes,
+    required bool completed,
+    required DateTime end,
+  }) {
     final session = FocusSessionModel(
-      id: _now().millisecondsSinceEpoch.toString(),
+      id: end.millisecondsSinceEpoch.toString(),
       taskId: _state.taskId,
       taskTitle: _state.taskTitle,
       userId: '',
@@ -245,11 +341,11 @@ class FocusProvider extends ChangeNotifier {
       sessionType: 'focus',
       sessionNumber: _state.currentSession % _state.totalSessions + 1,
       isCompleted: completed,
-      startTime: _now().subtract(
+      startTime: end.subtract(
         Duration(seconds: _state.totalSeconds - _state.remainingSeconds),
       ),
-      endTime: _now(),
-      createdAt: _now(),
+      endTime: end,
+      createdAt: end,
       isSynced: false,
     );
     _db.saveFocusSession(session);
@@ -262,6 +358,12 @@ class FocusProvider extends ChangeNotifier {
       focusDuration: focusDuration,
       shortBreak: shortBreak,
       longBreak: longBreak,
+    );
+    unawaited(
+      _db.prefsOrNull?.setString(
+        _durationsKey,
+        jsonEncode([_state.focusDuration, _state.shortBreak, _state.longBreak]),
+      ),
     );
     notifyListeners();
   }

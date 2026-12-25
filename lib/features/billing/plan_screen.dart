@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/auth_provider.dart';
+import '../auth/delete_account.dart';
 import '../settings/legal_screens.dart';
 import 'play_access.dart';
 
@@ -32,7 +33,16 @@ class AccessGate extends StatelessWidget {
           offstage: locked,
           child: ExcludeFocus(
             excluding: locked,
-            child: TickerMode(enabled: !locked, child: child),
+            child: TickerMode(
+              enabled: !locked,
+              child: Column(
+                children: [
+                  Expanded(child: child),
+                  if (play.renewalPending && !play.busy && !play.checking)
+                    const _RenewalNotice(),
+                ],
+              ),
+            ),
           ),
         ),
         if (locked)
@@ -50,6 +60,50 @@ class AccessGate extends StatelessWidget {
   }
 }
 
+Future<bool> openSubscriptions() async {
+  try {
+    return await launchUrl(
+      Uri.https('play.google.com', '/store/account/subscriptions'),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+class _RenewalNotice extends StatelessWidget {
+  const _RenewalNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.errorContainer,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Nudgr hasn’t turned off your trial renewal yet and is still trying. To be sure you aren’t charged, cancel it in Google Play.',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.onErrorContainer),
+                ),
+              ),
+              const TextButton(
+                onPressed: openSubscriptions,
+                child: Text('Google Play'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PlanScreen extends StatefulWidget {
   const PlanScreen({super.key, this.gate = false});
   final bool gate;
@@ -63,7 +117,7 @@ class _PlanScreenState extends State<PlanScreen> {
   String? _selected;
 
   Future<void> _action(_Action action) async {
-    if (action == _Action.delete) return _delete(context);
+    if (action == _Action.delete) return confirmAccountDeletion(context);
     if (action == _Action.logout) {
       try {
         await context.read<AuthProvider>().logout();
@@ -72,14 +126,7 @@ class _PlanScreenState extends State<PlanScreen> {
       }
       return;
     }
-    try {
-      if (await launchUrl(
-        Uri.https('play.google.com', '/store/account/subscriptions'),
-        mode: LaunchMode.externalApplication,
-      )) {
-        return;
-      }
-    } catch (_) {}
+    if (await openSubscriptions()) return;
     if (mounted) _notice(context, 'Open Subscriptions in Google Play.');
   }
 
@@ -88,14 +135,11 @@ class _PlanScreenState extends State<PlanScreen> {
     final play = context.watch<PlayAccess>();
     final access = play.access;
     final trial = play.allowed && access?.kind == 'trial';
-    final eligible = access?.kind == 'eligible';
     final choosing = access?.canChoosePlan == true;
     final loading = play.busy || play.checking;
     final text = Theme.of(context).textTheme;
     final ink = Theme.of(context).colorScheme.onSurface;
-    final selected = eligible && (_selected == null || _selected == 'free')
-        ? 'free'
-        : play.products.containsKey(_selected)
+    final selected = play.products.containsKey(_selected)
         ? _selected
         : plans.keys.where(play.products.containsKey).firstOrNull;
     final yearly = play.products['nudgr_yearly']?.storeProduct;
@@ -193,17 +237,6 @@ class _PlanScreenState extends State<PlanScreen> {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    if (eligible)
-                      _PlanCard(
-                        title: '7 days free',
-                        price: '₹0',
-                        period: 'once per account',
-                        badge: null,
-                        selected: selected == 'free',
-                        onTap: loading
-                            ? null
-                            : () => setState(() => _selected = 'free'),
-                      ),
                     for (final id in plans.keys)
                       _PlanCard(
                         title: plans[id]!.$1,
@@ -221,12 +254,31 @@ class _PlanScreenState extends State<PlanScreen> {
                             ? () => setState(() => _selected = id)
                             : null,
                       ),
+                    if (play.canStartTrial) ...[
+                      Center(
+                        child: TextButton(
+                          onPressed: play.canBuy ? play.startTrial : null,
+                          child: Text(
+                            '7 days trial',
+                            style: text.bodySmall?.copyWith(
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '₹0 today. Nudgr turns off renewal as soon as your trial starts. Google Play shows the monthly price that would normally follow.',
+                        style: text.bodySmall?.copyWith(
+                          color: ink.withValues(alpha: .74),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     Text(
-                      selected == 'free'
-                          ? 'No card required. Your trial ends automatically.'
-                          : selected == 'nudgr_lifetime'
+                      selected == 'nudgr_lifetime'
                           ? 'Pay once for lifetime access.'
-                          : 'Renews automatically until canceled in Google Play.',
+                          : '${plans[selected]?.$1 ?? 'Your plan'} renews automatically until canceled in Google Play.',
                       style: text.bodySmall,
                       textAlign: TextAlign.center,
                     ),
@@ -258,19 +310,11 @@ class _PlanScreenState extends State<PlanScreen> {
                         foregroundColor: Theme.of(context).colorScheme.surface,
                         shape: const StadiumBorder(),
                       ),
-                      onPressed: selected == 'free'
-                          ? loading
-                                ? null
-                                : () => _reviewTrial(play)
-                          : selected != null && play.canBuy
+                      onPressed: selected != null && play.canBuy
                           ? () => play.buy(selected)
                           : null,
                       child: Text(
-                        selected == 'free'
-                            ? 'Review free trial'
-                            : trial
-                            ? 'Upgrade with Google Play'
-                            : 'Continue',
+                        trial ? 'Upgrade with Google Play' : 'Continue',
                       ),
                     ),
                   Wrap(
@@ -295,99 +339,8 @@ class _PlanScreenState extends State<PlanScreen> {
     );
   }
 
-  Future<void> _reviewTrial(PlayAccess play) async {
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (context) => Scaffold(
-          appBar: AppBar(
-            title: const Text('Review free trial'),
-            centerTitle: true,
-          ),
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    Text(
-                      'Nudgr Premium',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      '7 days of full access, starting when you confirm.',
-                    ),
-                    const SizedBox(height: 24),
-                    const Divider(),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Total today'),
-                      trailing: Text(
-                        '₹0',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    const Divider(),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'No card required. When your trial ends, choose a plan to continue. You won’t be charged automatically.',
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'One trial per Nudgr account, including across devices.',
-                    ),
-                    const SizedBox(height: 30),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(56),
-                        shape: const StadiumBorder(),
-                      ),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Confirm ₹0 · Start trial'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (mounted && confirmed == true) await play.confirmTrial();
-  }
-
   void _notice(BuildContext context, String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-
-  Future<void> _delete(BuildContext context) async {
-    final auth = context.read<AuthProvider>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Delete account?'),
-        content: const Text(
-          'Cancel subscriptions in Google Play first. Deletion permanently removes your account, records and access. It does not cancel billing.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Keep account'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Delete account'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true &&
-        context.mounted &&
-        !await auth.deleteAccount() &&
-        context.mounted) {
-      _notice(context, auth.error ?? 'Please sign in again and retry.');
-    }
-  }
 }
 
 class _PlanCard extends StatelessWidget {

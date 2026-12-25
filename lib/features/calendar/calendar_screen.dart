@@ -54,11 +54,29 @@ class _CalendarScreenState extends State<CalendarScreen> {
     (11, 24): 'Guru Nanak Jayanti',
   };
 
+  static const _holidays2027 = <(int, int), String>{
+    (3, 10): 'Eid al-Fitr',
+    (3, 23): 'Holi',
+    (3, 26): 'Good Friday',
+    (4, 15): 'Ram Navami',
+    (4, 19): 'Mahavir Jayanti',
+    (5, 17): 'Eid al-Adha',
+    (5, 20): 'Buddha Purnima',
+    (6, 16): 'Muharram',
+    (8, 15): 'Milad-un-Nabi',
+    (8, 25): 'Janmashtami',
+    (10, 9): 'Dussehra',
+    (10, 29): 'Diwali',
+    (10, 31): 'Bhai Dooj',
+    (11, 14): 'Guru Nanak Jayanti',
+  };
+
   String _holidayLabel(DateTime date) {
     final key = (date.month, date.day);
     return [
       ?_annualHolidays[key],
       if (date.year == 2026) ?_holidays2026[key],
+      if (date.year == 2027) ?_holidays2027[key],
     ].join('\n');
   }
 

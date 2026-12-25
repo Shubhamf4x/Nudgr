@@ -203,6 +203,39 @@ class NotificationService {
     }
   }
 
+  static const _focusAlertId = 2147483600;
+  static Future<void> _focusWork = Future.value();
+
+  static void setFocusAlert(DateTime? at, String title) {
+    _focusWork = _focusWork.then((_) async {
+      try {
+        await _localNotifications.cancel(_focusAlertId);
+        if (at == null || !at.isAfter(DateTime.now())) return;
+        await getInstance()._zonedScheduleWithFallback(
+          _focusAlertId,
+          title,
+          'Open Nudgr when you’re ready to continue.',
+          tz.TZDateTime.from(at, tz.local),
+          const NotificationDetails(
+            android: AndroidNotificationDetails(
+              'focus_timer',
+              'Focus timer',
+              channelDescription: 'Alerts when a focus session or break ends',
+              importance: Importance.high,
+              priority: Priority.high,
+              icon: 'ic_nudgr_notification',
+              category: AndroidNotificationCategory.alarm,
+            ),
+            iOS: DarwinNotificationDetails(
+              presentAlert: true,
+              presentSound: true,
+            ),
+          ),
+        );
+      } catch (_) {}
+    });
+  }
+
   Future<void> suspendAccountAlerts() => _queueAlertWork((_) async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       await _androidTasks.invokeMethod<void>('suspend');
