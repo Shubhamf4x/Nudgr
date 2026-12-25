@@ -59,6 +59,8 @@ For `WEBHOOK_SECRET`, enter a long random password of your own.
 4. As a backup for phones that lose their connection after checkout, add a [RevenueCat webhook](https://www.revenuecat.com/docs/integrations/webhooks) to `https://YOUR_WORKER_ADDRESS/webhook`. Set its authorization header to the `WEBHOOK_SECRET` value.
 5. Build with the server address, as shown in section 2.
 
+The **7 days trial** link always shows for a Nudgr account that never had a plan or trial. If Google Play sends no trial offer, or the server is unavailable, the link opens a ₹0 confirmation inside Nudgr instead. That trial needs no payment details, never renews, and is limited to one per Nudgr account. Google Play hides `trial-7d` from any Google account that has already subscribed.
+
 The app checks that the server and its key work before it opens a trial checkout. If renewal is still on afterwards, the app shows a notice with a link to Google Play and retries every minute while open, and on each launch.
 
 ## 5. Deploy the database rules
@@ -82,7 +84,7 @@ Test the trial first, because Google does not document how an API cancellation a
 3. Confirm that access lasts until that date, then the subscription page returns without the trial link.
 4. Confirm in Play Console that the order has no charge.
 
-If access ends as soon as renewal is canceled, or any charge appears, deactivate `trial-7d` in Play Console. The link disappears and paid plans keep working.
+If access ends as soon as renewal is canceled, or any charge appears, deactivate `trial-7d` in Play Console. Trials then start inside Nudgr and paid plans keep working.
 
 Then test each product with separate accounts. Verify pending, declined, renewed, canceled, refunded and restored purchases, both sign-in methods, reinstall, account switching, and local records before and after upgrading. Verify the original account keeps its purchases when another account tries to restore. Keep production on hold until these tests pass.
 

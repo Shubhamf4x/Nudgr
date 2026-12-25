@@ -257,7 +257,13 @@ class _PlanScreenState extends State<PlanScreen> {
                     if (play.canStartTrial) ...[
                       Center(
                         child: TextButton(
-                          onPressed: play.canBuy ? play.startTrial : null,
+                          onPressed: loading
+                              ? null
+                              : !play.trialInGooglePlay
+                              ? () => _confirmTrial(play)
+                              : play.canBuy
+                              ? play.startTrial
+                              : null,
                           child: Text(
                             '7 days trial',
                             style: text.bodySmall?.copyWith(
@@ -267,7 +273,9 @@ class _PlanScreenState extends State<PlanScreen> {
                         ),
                       ),
                       Text(
-                        '₹0 today. Nudgr turns off renewal as soon as your trial starts. Google Play shows the monthly price that would normally follow.',
+                        play.trialInGooglePlay
+                            ? '₹0 today. Nudgr turns off renewal as soon as your trial starts. Google Play shows the monthly price that would normally follow.'
+                            : '₹0. No payment details needed and nothing renews.',
                         style: text.bodySmall?.copyWith(
                           color: ink.withValues(alpha: .74),
                         ),
@@ -339,8 +347,66 @@ class _PlanScreenState extends State<PlanScreen> {
     );
   }
 
+  Future<void> _confirmTrial(PlayAccess play) async {
+    final confirmed = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const _TrialReview()));
+    if (mounted && confirmed == true) await play.confirmTrial();
+  }
+
   void _notice(BuildContext context, String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+}
+
+class _TrialReview extends StatelessWidget {
+  const _TrialReview();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('7 days trial'), centerTitle: true),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text('Nudgr Premium', style: theme.textTheme.headlineMedium),
+                const SizedBox(height: 10),
+                const Text('7 days of full access, starting when you confirm.'),
+                const SizedBox(height: 24),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Total today'),
+                  trailing: Text('₹0', style: theme.textTheme.titleLarge),
+                ),
+                const Divider(),
+                const SizedBox(height: 16),
+                const Text(
+                  'No payment details needed. When your trial ends, choose a plan to continue. You won’t be charged automatically.',
+                ),
+                const SizedBox(height: 12),
+                const Text('One trial per Nudgr account.'),
+                const SizedBox(height: 30),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(56),
+                    backgroundColor: theme.colorScheme.onSurface,
+                    foregroundColor: theme.colorScheme.surface,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Start for ₹0'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PlanCard extends StatelessWidget {

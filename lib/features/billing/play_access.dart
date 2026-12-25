@@ -101,10 +101,20 @@ Future<({String customer, DateTime? reviewUntil})> billingAccount(
   );
 }
 
-Future<DateTime?> confirmedTrial(FirebaseFirestore db, String uid) async {
-  final snapshot = await db
-      .doc('users/$uid/playTrial/confirmed')
-      .get(const GetOptions(source: Source.server));
+Future<DateTime?> confirmedTrial(
+  FirebaseFirestore db,
+  String uid, {
+  bool activate = false,
+}) async {
+  final ref = db.doc('users/$uid/playTrial/confirmed');
+  if (activate) {
+    await db.runTransaction((tx) async {
+      if (!(await tx.get(ref)).exists) {
+        tx.set(ref, {'startedAt': FieldValue.serverTimestamp()});
+      }
+    });
+  }
+  final snapshot = await ref.get(const GetOptions(source: Source.server));
   if (!snapshot.exists) return null;
   return (snapshot.get('startedAt') as Timestamp).toDate().toUtc();
 }
@@ -263,9 +273,14 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get renewalPending => allowed && access!.renews;
 
-  bool get canStartTrial {
+  bool _googleTrialFailed = false;
+
+  bool get canStartTrial => access?.kind == 'eligible';
+
+  bool get trialInGooglePlay {
     final monthly = products['nudgr_monthly']?.storeProduct;
-    return access?.kind == 'eligible' &&
+    return canStartTrial &&
+        !_googleTrialFailed &&
         trialServer.available &&
         monthly != null &&
         trialOption(monthly) != null;
@@ -273,8 +288,13 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> startTrial() async {
     final package = products['nudgr_monthly'];
-    if (!canBuy || !canStartTrial || package == null) return;
+    if (!canBuy || !trialInGooglePlay || package == null) return;
     await _run(package: package, trial: true);
+  }
+
+  Future<void> confirmTrial() async {
+    if (!canStartTrial || trialInGooglePlay || checking || busy) return;
+    await _run(activate: true);
   }
 
   @override
@@ -377,9 +397,13 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     await _apply(await Purchases.getCustomerInfo(), reviewUntil, trialStart);
   }
 
-  Future<void> _run({Package? package, bool trial = false}) {
+  Future<void> _run({
+    Package? package,
+    bool trial = false,
+    bool activate = false,
+  }) {
     if (_closed || busy || !_apiKey.startsWith('goog_')) return Future.value();
-    busy = package != null;
+    busy = package != null || activate;
     checking = !busy;
     _verified = false;
     message = null;
@@ -406,6 +430,20 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
               ).timeout(const Duration(seconds: 15));
         await _apply(info, account.reviewUntil, start);
         if (!access!.canChoosePlan) return;
+        if (activate && access!.kind == 'eligible') {
+          final started = await confirmedTrial(
+            db,
+            uid,
+            activate: true,
+          ).timeout(const Duration(seconds: 20));
+          _checkUser();
+          await Purchases.invalidateCustomerInfoCache();
+          await _apply(
+            await Purchases.getCustomerInfo(),
+            account.reviewUntil,
+            started,
+          );
+        }
         if (package == null) {
           await _stopRenewal(account.customer, account.reviewUntil, start);
         }
@@ -414,13 +452,13 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
           final product = package.storeProduct;
           final option = trial ? trialOption(product) : baseOption(product);
           if (trial) {
-            if (access!.kind != 'eligible' || option == null) {
+            if (access!.kind != 'eligible') {
               message = 'The free trial is no longer available. Choose a plan.';
               return;
             }
-            if (!await trialServer.ready(account.customer)) {
-              message =
-                  'The free trial is unavailable right now. Try again later.';
+            if (option == null || !await trialServer.ready(account.customer)) {
+              _googleTrialFailed = true;
+              message = 'Google Play can’t start your trial right now. Tap 7 days trial again to start it in Nudgr.';
               return;
             }
             _checkUser();

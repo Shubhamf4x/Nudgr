@@ -40,7 +40,7 @@ class TermsOfServiceScreen extends StatelessWidget {
           (
             'Trial and billing',
             [
-              'New customers can start one seven-day trial through Google Play for ₹0. Nudgr turns off renewal after the trial starts. If that is delayed, Nudgr keeps trying and tells you, and you can cancel in Google Play. A trial that is not canceled before it ends renews at the monthly price.',
+              'New customers can start one seven-day trial for ₹0, through Google Play or, when Google Play does not offer it, in Nudgr. A trial started in Nudgr needs no payment details and never renews. For a Google Play trial, Nudgr turns off renewal after it starts. If that is delayed, Nudgr keeps trying and tells you, and you can cancel in Google Play. A Google Play trial that is not canceled before it ends renews at the monthly price.',
               'Choose a paid plan to continue after the trial. Sign in with the same Nudgr account to use your plan on another device.',
               'Monthly and yearly subscriptions renew until canceled in Google Play. Lifetime is a one-time purchase for this account. Deleting your account ends access but does not cancel billing. Request refunds through Google Play.',
               'An internet connection is required for activation and at least once every 24 hours for verification.',
