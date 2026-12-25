@@ -62,3 +62,5 @@ node_modules/
 **/google-services.json
 **/serviceAccount*.json
 **/firebase-admin*.json
+
+.wrangler/
