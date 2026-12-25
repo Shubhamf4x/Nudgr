@@ -14,23 +14,25 @@
 <header><a class="brand" href="../"><img src="../assets/dove.png" alt="">Nudgr</a><nav aria-label="Site"><a aria-current="page" href="../privacy/">Privacy</a><a href="../delete-account/">Delete account</a></nav></header>
 <main><article>
 <h1>Privacy policy</h1>
-<small>Effective 20 December 2026 · Nudgr for Android</small>
+<small>Effective 25 December 2026 · Nudgr for Android</small>
 <p class="lead">Nudgr uses your information to run your account, show your daily records and sync the items you choose to keep across devices. We don’t sell personal information or show ads.</p>
 <h2>Account and profile</h2>
 <p>Google Firebase handles sign-in. Nudgr stores your account ID, email, username, display name and profile details on your device and in Firebase. If you add a profile picture, you can choose a photo or use the camera.</p>
 <h2>What syncs</h2>
-<p>With Google sign-in, Nudgr syncs tasks, notes, categories, focus sessions, daily step totals and your profile photo through Cloud Firestore. With email and password sign-in, your activity records stay on your device.</p>
-<p>Meal logs, nutrition targets, hourly step history, active minutes and appearance settings stay in app storage. Your phone’s backup settings may copy local data to a device backup.</p>
+<p>From version 1.7, Nudgr syncs tasks, notes, categories, focus sessions, daily step totals, meal logs, nutrition targets and your profile photo through Cloud Firestore, for both Google and email sign-in.</p>
+<p>In earlier versions, meal logs and nutrition targets stay on your device, and activity records sync only with Google sign-in. If you update, records already on your device sync to your account.</p>
+<p>Hourly step history, active minutes and appearance settings stay in app storage. Your phone’s backup settings may copy local data to a device backup.</p>
 <h2>Activity and reminders</h2>
 <p>With physical activity permission, Nudgr reads your phone’s step sensor, including while the screen is locked. It uses this information to estimate distance, active time and calories. Nudgr doesn’t need GPS for step counting.</p>
 <p>Notifications show step progress and reminders. You can change activity, camera and notification permissions in Android settings. Activity and nutrition estimates are for personal tracking.</p>
 <h2>Trials and purchases</h2>
-<p>In the Google Play edition, Firebase stores your trial start and a random customer ID. Google Play processes payments. RevenueCat uses this ID, purchase records and technical information to verify purchases and restore access. Nudgr doesn’t receive your full card details.</p>
+<p>In the Google Play edition, Firebase stores a billing profile timestamp and a random customer ID. Google Play processes payments. RevenueCat uses this ID, purchase records and technical information to verify purchases and restore access. Nudgr doesn’t receive your full card details.</p>
+<p>If you start a free trial, Nudgr sends your random customer ID to its trial server, which asks RevenueCat to turn off renewal. Cloudflare hosts this server and processes technical data such as IP addresses. The server doesn’t store your customer ID.</p>
 <h2>Services and security</h2>
 <p>Firebase processes technical data to authenticate accounts and protect the service. The GitHub edition contacts GitHub to check for updates. GitHub also hosts this website and may log visits, including IP addresses. We use encrypted connections and account-based access rules for cloud records.</p>
-<p>Read more about <a href="https://firebase.google.com/support/privacy">Firebase</a>, <a href="https://policies.google.com/privacy">Google</a>, <a href="https://www.revenuecat.com/privacy">RevenueCat</a> and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
+<p>Read more about <a href="https://firebase.google.com/support/privacy">Firebase</a>, <a href="https://policies.google.com/privacy">Google</a>, <a href="https://www.revenuecat.com/privacy">RevenueCat</a>, <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
 <h2>Retention and deletion</h2>
-<p>We keep account and synced records while your account is active. Removing the app does not erase cloud records. In-app deletion removes your sign-in and local account records. For remaining cloud records, <a href="../delete-account/">request account and data deletion</a>.</p>
+<p>We keep account and synced records while your account is active. Removing the app does not erase cloud records. From version 1.7, deleting your account in the app removes your sign-in, synced records and the account records on that device. In earlier versions, cloud records remain. To remove those, or your RevenueCat customer data, <a href="../delete-account/">request account and data deletion</a>.</p>
 <p>We aim to complete verified requests within 30 days. Records required for tax, payment disputes or fraud prevention may remain for the applicable legal period. Store purchase history and device backups are managed separately by their providers.</p>
 <h2>Contact</h2>
 <p>For access, correction or privacy questions, use the <a href="../delete-account/#request">private request form</a>. We store your email, request type and submission time in Firebase to respond. We aim to remove the request within 30 days of resolution unless legally required to keep it. Never send passwords, verification codes or payment details.</p>
