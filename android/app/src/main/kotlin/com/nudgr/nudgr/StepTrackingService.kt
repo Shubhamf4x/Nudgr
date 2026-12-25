@@ -53,7 +53,17 @@ class StepTrackingService : Service(), SensorEventListener {
             putString("flutter.step_day_$todayKey", "$steps,$active,$lastMinute," + hours.joinToString(","))
         }
         if (todayKey == dayFormat.format(Date()) && notify) notifySteps(steps, goal)
+        if (notify) alertGoal()
         MainActivity.stepChannel?.invokeMethod("onDailySteps", listOf(steps, lastCounter, todayKey, active, hours.copyOf()))
+    }
+
+    private fun alertGoal() {
+        val today = dayFormat.format(Date())
+        if (MainActivity.stepChannel != null || todayKey != today) return
+        if (!prefs().getBoolean("flutter.step_notifications_enabled", true)) return
+        if (!DailyCounter.goalReached(steps, goal, today, prefs().getString(PREF_ALERTED, null))) return
+        prefs().edit { putString(PREF_ALERTED, today) }
+        sendGoalAlert(this, "Nudgr Steps", "Daily step goal reached! $goal steps today.")
     }
 
     private val dove by lazy {
@@ -246,7 +256,38 @@ class StepTrackingService : Service(), SensorEventListener {
         const val PREF_STEPS = "flutter.step_fg_steps"
         const val PREF_BOOT = "flutter.step_fg_boot"
         const val PREF_DATE = "flutter.step_fg_date"
+        const val PREF_ALERTED = "flutter.step_goal_notification_date"
 
+        fun resume(context: Context) {
+            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                androidx.core.content.ContextCompat.checkSelfPermission(context,
+                    android.Manifest.permission.ACTIVITY_RECOGNITION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!DailyCounter.shouldResume(
+                    prefs.getString("flutter.local_data_owner_uid", null),
+                    prefs.getBoolean("flutter.session_ended", false),
+                    prefs.getBoolean("flutter.switching_owner", false),
+                    prefs.contains(PREF_LAST), allowed)) return
+            try {
+                androidx.core.content.ContextCompat.startForegroundService(context,
+                    Intent(context, StepTrackingService::class.java))
+            } catch (error: RuntimeException) {
+                android.util.Log.w("Nudgr", "Step tracking unavailable: " + error.javaClass.simpleName)
+            }
+        }
+
+        fun sendGoalAlert(context: Context, title: String, body: String) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val channel = "step_goals"
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(NotificationChannel(channel, "Step goals",
+                    NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            manager.notify(4243, androidx.core.app.NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_nudgr_notification).setContentTitle(title).setContentText(body)
+                .setAutoCancel(true).build())
+        }
 
     }
 }

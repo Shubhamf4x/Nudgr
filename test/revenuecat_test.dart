@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudgr/features/billing/play_access.dart';
+import 'package:nudgr/features/billing/trial_server.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 final start = DateTime.utc(2027, 1, 1);
@@ -14,6 +15,7 @@ CustomerInfo response(
   PeriodType period = PeriodType.normal,
   DateTime? until,
   VerificationResult verification = VerificationResult.verified,
+  bool renews = true,
 }) {
   final date = now.toIso8601String();
   final active = <String, EntitlementInfo>{
@@ -21,7 +23,7 @@ CustomerInfo response(
       'nudgr_pro': EntitlementInfo(
         'nudgr_pro',
         true,
-        false,
+        renews,
         date,
         date,
         product,
@@ -84,16 +86,74 @@ void main() {
     expect((await billingAccount(db, 'other')).customer, isNot(trial.customer));
   });
 
-  test('confirmation is independent of sign-in and cannot restart on another device', () async {
+  test('a trial confirmed in an earlier build is still honored', () async {
     final db = FakeFirebaseFirestore();
     await billingAccount(db, 'a');
     expect(await confirmedTrial(db, 'a'), isNull);
-    final first = await confirmedTrial(db, 'a', activate: true);
-    expect(first, isNotNull);
-    expect(await confirmedTrial(db, 'a'), first);
-    expect(await confirmedTrial(db, 'a', activate: true), first);
+    await db.doc('users/a/playTrial/confirmed').set({
+      'startedAt': Timestamp.fromDate(start),
+    });
+    expect(await confirmedTrial(db, 'a'), start);
     expect(await confirmedTrial(db, 'b'), isNull);
   });
+  test('a Google Play trial stays a trial after its renewal is canceled', () {
+    CustomerInfo trial(DateTime now, {bool renews = true}) => response(
+      now,
+      product: 'nudgr_monthly',
+      base: 'monthly',
+      period: PeriodType.trial,
+      until: deadline,
+      renews: renews,
+    );
+    final renewing = accessRecord(trial(start));
+    expect(renewing['kind'], 'trial');
+    expect(renewing['renews'], isTrue);
+    expect(Access.fromServer(renewing, start).renews, isTrue);
+    final canceled = accessRecord(trial(start, renews: false));
+    expect(canceled['kind'], 'trial');
+    expect(canceled['until'], deadline.millisecondsSinceEpoch);
+    final access = Access.fromServer(canceled, start);
+    expect(access.renews, isFalse);
+    expect(access.canChoosePlan, isTrue);
+    expect(accessRecord(trial(deadline, renews: false))['kind'], 'expired');
+    final paid = accessRecord(
+      response(
+        start,
+        product: 'nudgr_monthly',
+        base: 'monthly',
+        until: deadline,
+      ),
+    );
+    expect(paid['kind'], 'monthly');
+    expect(paid.containsKey('renews'), isFalse);
+  });
+
+  test('a past customer is not offered another trial', () {
+    final past = response(start, product: 'nudgr_monthly', base: 'monthly');
+    final info = CustomerInfo(
+      EntitlementInfos(past.entitlements.all, const {}),
+      {},
+      [],
+      [],
+      [],
+      past.requestDate,
+      'customer',
+      {},
+      past.requestDate,
+    );
+    expect(accessRecord(info)['kind'], 'expired');
+  });
+
+  test('the trial server is only used over https', () async {
+    for (final address in ['', 'http://server.test', 'server.test']) {
+      final server = TrialServer(address);
+      expect(server.available, isFalse);
+      expect(await server.ready('x'), isFalse);
+      expect(await server.stopRenewal('x'), isFalse);
+    }
+    expect(const TrialServer('https://server.test').available, isTrue);
+  });
+
   test('trial expires at 168 hours without creating a subscription', () {
     expect(accessRecord(response(start))['kind'], 'eligible');
     expect(
@@ -182,7 +242,13 @@ void main() {
       );
     }
 
-    expect(baseOption(product('P7D')), base);
+    for (final duration in ['P7D', 'P1W']) {
+      expect(baseOption(product(duration)), base);
+      expect(trialOption(product(duration))!.id, 'monthly:trial-7d');
+    }
+    for (final duration in ['P3D', 'P1M']) {
+      expect(trialOption(product(duration)), isNull);
+    }
   });
   test(
     'restored lifetime and canceled subscriptions retain their paid period',

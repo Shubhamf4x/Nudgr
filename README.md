@@ -13,7 +13,7 @@ Choose **arm64-v8a** for most phones, **armeabi-v7a** for older 32-bit ARM devic
 - Track daily steps against a goal on phones with a step sensor.
 - Log meals in NutriTracker and review calories, protein, carbs, and fat by date.
 
-Google sign-in syncs tasks, notes, focus history, steps, and your profile across devices. Food logs and theme preferences stay on the device.
+From version 1.7, Google and email accounts sync tasks, notes, focus history, steps, meal logs, nutrition targets, and your profile across devices. Theme preferences stay on the device.
 
 On a new device, sign in with your existing email and password or Google account. You can also use a saved username on a familiar device.
 

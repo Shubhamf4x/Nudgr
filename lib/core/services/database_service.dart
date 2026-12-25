@@ -65,6 +65,7 @@ class DatabaseService {
   }
 
   SharedPreferences get prefs => _prefs!;
+  SharedPreferences? get prefsOrNull => _prefs;
 
   static const String _tasksKey = 'tasks';
   static const String _notesKey = 'notes';
@@ -217,6 +218,31 @@ class DatabaseService {
   }
 
   static const _targetsKey = 'nutrition_targets';
+  static const _targetsTimeKey = 'nutrition_targets_at';
+  static const _targetLabels = ['Energy', 'Carbs', 'Fat', 'Protein'];
+
+  List<Map<String, dynamic>> getTargetRecords() {
+    final at = _prefs!.getString(_targetsTimeKey);
+    final values = nutritionTargets;
+    if (values.isEmpty && at == null) return [];
+    return [
+      {
+        'id': 'targets',
+        for (final label in _targetLabels) label.toLowerCase(): values[label],
+        'updatedAt': ?at,
+      },
+    ];
+  }
+
+  Future<void> saveTargetRecords(List<Map<String, dynamic>> records) async {
+    final row = records.where((r) => r['id'] == 'targets').firstOrNull;
+    if (row == null) return;
+    await saveNutritionTargets({
+      for (final label in _targetLabels)
+        if (row[label.toLowerCase()] case final num value)
+          label: value.toDouble(),
+    }, at: row['updatedAt'] as String?);
+  }
 
   Map<String, double> get nutritionTargets {
     final raw = _prefs!.getString(_targetsKey);
@@ -226,8 +252,12 @@ class DatabaseService {
     );
   }
 
-  Future<void> saveNutritionTargets(Map<String, double> values) async {
-    if (!await _prefs!.setString(_targetsKey, jsonEncode(values))) {
+  Future<void> saveNutritionTargets(
+    Map<String, double> values, {
+    String? at,
+  }) async {
+    if (!await _prefs!.setString(_targetsKey, jsonEncode(values)) ||
+        (at != null && !await _prefs!.setString(_targetsTimeKey, at))) {
       throw StateError('Could not save nutrition targets');
     }
   }
@@ -240,6 +270,9 @@ class DatabaseService {
         .toList();
   }
 
+  Future<void> saveFoodDiary(List<FoodEntry> entries) =>
+      _writeRecords(_foodKey, entries.map((item) => item.toJson()).toList());
+
   Future<void> saveFoodEntry(FoodEntry entry) {
     final entries = getFoodDiary();
     final index = entries.indexWhere((item) => item.id == entry.id);
@@ -248,19 +281,11 @@ class DatabaseService {
     } else {
       entries[index] = entry;
     }
-    return _writeRecords(
-      _foodKey,
-      entries.map((item) => item.toJson()).toList(),
-    );
+    return saveFoodDiary(entries);
   }
 
-  Future<void> deleteFoodEntry(String id) => _writeRecords(
-    _foodKey,
-    getFoodDiary()
-        .where((entry) => entry.id != id)
-        .map((entry) => entry.toJson())
-        .toList(),
-  );
+  Future<void> deleteFoodEntry(String id) =>
+      saveFoodDiary(getFoodDiary().where((entry) => entry.id != id).toList());
 
   bool _accountKey(String key) =>
       const {
@@ -270,6 +295,9 @@ class DatabaseService {
         'focus_sessions',
         _foodKey,
         _targetsKey,
+        _targetsTimeKey,
+        'focus_durations',
+        'focus_timer',
         'conversations',
         'profile_image_path',
         'profile_photo_v1',
@@ -365,6 +393,9 @@ class DatabaseService {
     await _prefs!.remove('profile_image_path');
     await _prefs!.remove(_foodKey);
     await _prefs!.remove(_targetsKey);
+    await _prefs!.remove(_targetsTimeKey);
+    await _prefs!.remove('focus_durations');
+    await _prefs!.remove('focus_timer');
     for (final key in _prefs!.getKeys().where(
       (k) =>
           k == 'conversations' ||

@@ -105,7 +105,7 @@ class MainActivity : FlutterActivity() {
                 "sendNotification" -> {
                     val title = call.argument<String>("title") ?: ""
                     val body = call.argument<String>("body") ?: ""
-                    sendNotification(title, body)
+                    StepTrackingService.sendGoalAlert(this, title, body)
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -122,20 +122,6 @@ class MainActivity : FlutterActivity() {
             }
             permissionResult?.success(granted)
             permissionResult = null
-        }
-    }
-
-    private fun sendNotification(title: String, body: String) {
-        val manager = getSystemService(android.app.NotificationManager::class.java)
-        val channel = "step_goals"
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(android.app.NotificationChannel(channel, "Step goals",
-                android.app.NotificationManager.IMPORTANCE_DEFAULT))
-        }
-        if (androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            manager.notify(4243, androidx.core.app.NotificationCompat.Builder(this, channel)
-                .setSmallIcon(R.drawable.ic_nudgr_notification).setContentTitle(title).setContentText(body)
-                .setAutoCancel(true).build())
         }
     }
 

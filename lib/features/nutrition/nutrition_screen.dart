@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import '../../core/theme/glass.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../core/services/database_service.dart';
+import '../../core/services/sync_service.dart';
 import '../../shared/models/food_entry.dart';
 import 'food_editor.dart';
 import 'diary_calendar.dart';
@@ -16,6 +19,22 @@ class NutritionScreen extends StatefulWidget {
 
 class _NutritionScreenState extends State<NutritionScreen> {
   DateTime _day = DateUtils.dateOnly(DateTime.now());
+  late final StreamSubscription<void> _restored;
+
+  @override
+  void initState() {
+    super.initState();
+    _restored = SyncService.getInstance().restored.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _restored.cancel();
+    super.dispose();
+  }
+
   Future<void> _open([FoodEntry? entry]) async {
     final saved = await Navigator.push<bool>(
       context,

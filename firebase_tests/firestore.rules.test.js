@@ -30,6 +30,15 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
 });
 
+function recentDb(uid, provider = 'google.com', age = 0) {
+  return testEnv
+    .authenticatedContext(uid, {
+      auth_time: Math.floor(Date.now() / 1000) - age,
+      firebase: { sign_in_provider: provider },
+    })
+    .firestore();
+}
+
 function authedDb(uid, provider = 'google.com') {
   return uid
     ? testEnv
@@ -115,7 +124,7 @@ describe('user profile docs users/{uid}', () => {
     await assertFails(authedDb(null).doc('users/uid-a-111111').get());
   });
 
-  it('user cannot delete own profile doc from client', async () => {
+  it('user cannot delete own profile doc without signing in again', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('users/uid-a-111111').set(profileData(UID_A, 'a@example.com'));
     });
@@ -212,8 +221,16 @@ describe('tasks users/{uid}/tasks/{taskId}', () => {
 
   it('invalid priority value is rejected', async () => {
     const data = taskData(UID_A);
-    data.priority = 'urgent';
+    data.priority = 'other';
     await assertFails(authedDb(UID_A).doc('users/uid-a-111111/tasks/task-1').set(data));
+  });
+
+  it('every priority the app offers can sync', async () => {
+    for (const priority of ['low', 'medium', 'high', 'urgent']) {
+      await assertSucceeds(
+        authedDb(UID_A).doc('users/uid-a-111111/tasks/task-1').set({ ...taskData(UID_A), priority })
+      );
+    }
   });
 });
 
@@ -362,19 +379,21 @@ describe('username mapping usernames/{username}', () => {
 });
 
 describe('cloud sync provider gating', () => {
-  it('email/password users cannot read or write private subcollections', async () => {
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await ctx.firestore().doc('users/uid-a-111111/notes/note-1').set(noteData(UID_A));
-    });
-    await assertFails(
-      authedDb(UID_A, 'password').doc('users/uid-a-111111/notes/note-1').get()
-    );
-    await assertFails(
-      authedDb(UID_A, 'password').doc('users/uid-a-111111/notes/note-2').set(noteData(UID_A))
-    );
-    await assertFails(
-      authedDb(UID_A, 'password').doc('users/uid-a-111111/tasks/task-1').set(taskData(UID_A))
-    );
+  it('email accounts sync their own records and nobody else’s', async () => {
+    const own = authedDb(UID_A, 'password');
+    await assertSucceeds(own.doc('users/uid-a-111111/notes/note-1').set(noteData(UID_A)));
+    await assertSucceeds(own.doc('users/uid-a-111111/notes/note-1').get());
+    await assertSucceeds(own.doc('users/uid-a-111111/tasks/task-1').set(taskData(UID_A)));
+    await assertFails(own.doc('users/uid-b-222222/notes/note-1').set(noteData(UID_B)));
+    await assertFails(own.collection('users/uid-b-222222/notes').get());
+  });
+
+  it('other sign-in types cannot sync', async () => {
+    for (const provider of ['anonymous', 'phone', 'custom']) {
+      const db = authedDb(UID_A, provider);
+      await assertFails(db.doc('users/uid-a-111111/notes/note-1').get());
+      await assertFails(db.doc('users/uid-a-111111/notes/note-1').set(noteData(UID_A)));
+    }
   });
 
   it('email/password users can still read and update their own profile doc', async () => {
@@ -550,5 +569,85 @@ describe('current sync schema', () => {
     await assertFails(ref.update({dueDate:'invalid'}));
     await assertFails(ref.update({priority:'other'}));
     await assertFails(ref.update({extra:true}));
+  });
+});
+
+describe('NutriTracker sync', () => {
+  const base = 'users/' + UID_A;
+  const food = () => ({
+    id: 'food-1', day: '2026-12-01', name: 'Soup', meal: 'lunch',
+    protein: 5, carbs: 12.5, fat: 2, labelCalories: null,
+    updatedAt: '2026-12-01T09:00:00.000', userId: UID_A,
+  });
+  const targets = () => ({
+    id: 'targets', energy: 2000, carbs: null, fat: 60, protein: null,
+    updatedAt: '2026-12-01T09:00:00.000', userId: UID_A,
+  });
+
+  for (const provider of ['password', 'google.com']) {
+    it('saves, reads and removes meals and targets for ' + provider, async () => {
+      const db = authedDb(UID_A, provider);
+      const { updatedAt, ...older } = food();
+      await assertSucceeds(db.doc(base + '/food_entries/food-1').set(older));
+      await assertSucceeds(db.doc(base + '/food_entries/food-1').set(food()));
+      await assertSucceeds(db.collection(base + '/food_entries').get());
+      await assertSucceeds(db.doc(base + '/food_entries/food-1').delete());
+      await assertSucceeds(db.doc(base + '/tombstones/food_entries~food-1').set({
+        id: 'food-1', type: 'food_entries', userId: UID_A, at: '2026-12-01T09:00:00.000Z',
+      }));
+      await assertSucceeds(db.collection(base + '/nutrition').get());
+      await assertSucceeds(db.doc(base + '/nutrition/targets').set(targets()));
+      await assertSucceeds(db.collection(base + '/nutrition').get());
+    });
+  }
+
+  it('refuses invalid records and other accounts', async () => {
+    const db = authedDb(UID_A);
+    const entry = db.doc(base + '/food_entries/food-1');
+    for (const change of [
+      { name: '' }, { meal: 'brunch' }, { day: 'today' }, { protein: -1 },
+      { fat: 'x' }, { carbs: null }, { extra: true }, { id: 'other' }, { userId: UID_B },
+    ]) {
+      await assertFails(entry.set({ ...food(), ...change }));
+    }
+    for (const change of [{ energy: -1 }, { fat: 'x' }, { extra: 1 }, { id: 'x' }]) {
+      await assertFails(db.doc(base + '/nutrition/targets').set({ ...targets(), ...change }));
+    }
+    await assertFails(db.doc(base + '/nutrition/other').set({ ...targets(), id: 'other' }));
+    await assertFails(authedDb(UID_B).doc(base + '/food_entries/food-1').set(food()));
+    await assertFails(authedDb(UID_B).collection(base + '/food_entries').get());
+    await assertFails(authedDb(null).collection(base + '/nutrition').get());
+  });
+});
+
+describe('account erasure', () => {
+  const base = 'users/' + UID_A;
+  const paths = [
+    '/tasks/x', '/notes/x', '/categories/x', '/focus_sessions/x', '/steps/2026-12-01',
+    '/food_entries/x', '/nutrition/targets', '/tombstones/tasks~x',
+    '/playTrial/access', '/playTrial/confirmed', '',
+  ];
+  beforeEach(() => testEnv.withSecurityRulesDisabled(async ctx => {
+    for (const path of paths) await ctx.firestore().doc(base + path).set({ id: 'x' });
+  }));
+
+  for (const provider of ['password', 'google.com']) {
+    it('a recent ' + provider + ' sign-in can remove everything it owns', async () => {
+      const db = recentDb(UID_A, provider);
+      for (const name of ['tasks','notes','categories','focus_sessions','steps','food_entries','nutrition','tombstones']) {
+        await assertSucceeds(db.collection(base + '/' + name).get());
+      }
+      const batch = db.batch();
+      for (const path of paths) batch.delete(db.doc(base + path));
+      await assertSucceeds(batch.commit());
+    });
+  }
+
+  it('old sign-ins, other accounts and visitors cannot erase', async () => {
+    for (const db of [recentDb(UID_A, 'google.com', 900), recentDb(UID_B), authedDb(null)]) {
+      for (const path of ['/tombstones/tasks~x', '/playTrial/access', '/playTrial/confirmed', '/nutrition/targets', '']) {
+        await assertFails(db.doc(base + path).delete());
+      }
+    }
   });
 });

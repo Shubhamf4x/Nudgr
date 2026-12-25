@@ -10,8 +10,16 @@ class _Play extends ChangeNotifier implements PlayAccess {
   Access? access;
   @override
   bool get allowed => access?.allows(DateTime.now()) ?? false;
+  bool offer = true;
+  bool pending = false;
+  int trialsStarted = 0;
   @override
-  Future<void> confirmTrial() async {
+  bool get renewalPending => pending;
+  @override
+  bool get canStartTrial => access?.kind == 'eligible' && offer;
+  @override
+  Future<void> startTrial() async {
+    trialsStarted++;
     update('trial');
   }
 
@@ -88,7 +96,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('7 days free'), findsNothing);
+        expect(find.text('7 days trial'), findsNothing);
         expect(find.textContaining('Free until'), findsOneWidget);
         final card = find.text(entry.value.$1);
         await tester.ensureVisible(card);
@@ -192,6 +200,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the trial link is hidden when no trial can be offered', (
+    tester,
+  ) async {
+    final play = _Play()
+      ..offer = false
+      ..update('eligible');
+    _addPlans(play);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PlayAccess>.value(
+        value: play,
+        child: const MaterialApp(home: PlanScreen(gate: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('7 days trial'), findsNothing);
+    expect(find.textContaining('₹0 today'), findsNothing);
+    expect(find.text('Lifetime'), findsOneWidget);
+  });
+
   test('GitHub defaults to free and Indian prices match the catalog', () {
     expect(playEdition, isFalse);
     expect(plans.values.map((p) => p.$3), [79, 499, 999]);
@@ -228,6 +255,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final play = _Play()..update('eligible');
+      _addPlans(play);
       await tester.pumpWidget(
         ChangeNotifierProvider<PlayAccess>.value(
           value: play,
@@ -238,26 +266,35 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('7 days free'), findsOneWidget);
-      await tester.ensureVisible(find.text('Review free trial'));
+      final link = find.text('7 days trial');
+      expect(link, findsOneWidget);
+      expect(
+        tester.widget<Text>(link).style!.decoration,
+        TextDecoration.underline,
+      );
+      expect(
+        tester.getTopLeft(link).dy,
+        greaterThan(tester.getBottomLeft(find.text('Lifetime')).dy),
+      );
+      expect(find.textContaining('₹0 today'), findsOneWidget);
+      expect(play.trialsStarted, 0);
+      await tester.ensureVisible(link);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Review free trial'));
+      await tester.tap(link);
       await tester.pumpAndSettle();
-      expect(find.text('Total today'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(play.access!.kind, 'eligible');
-      await tester.tap(find.text('Review free trial'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Confirm ₹0 · Start trial'));
-      await tester.tap(find.text('Confirm ₹0 · Start trial'));
-      await tester.pumpAndSettle();
+      expect(play.trialsStarted, 1);
       expect(play.access!.kind, 'trial');
       expect(play.purchased, isNull);
       expect(find.text('Private draft'), findsOneWidget);
+      play.pending = true;
+      play.update('trial');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('hasn’t turned off'), findsOneWidget);
+      expect(find.text('Private draft'), findsOneWidget);
+      play.pending = false;
       play.update('expired');
       await tester.pumpAndSettle();
-      expect(find.text('7 days free'), findsNothing);
+      expect(find.text('7 days trial'), findsNothing);
       expect(find.text('Private draft'), findsNothing);
       play.update('monthly');
       await tester.pumpAndSettle();

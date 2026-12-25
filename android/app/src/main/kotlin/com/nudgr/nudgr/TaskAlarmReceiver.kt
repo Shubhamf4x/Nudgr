@@ -24,6 +24,9 @@ class TaskAlarmReceiver : BroadcastReceiver() {
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> Unit
             else -> return
         }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            StepTrackingService.resume(context)
+        }
         val pending = goAsync()
         refresh(context) { pending.finish() }
     }

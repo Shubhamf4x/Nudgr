@@ -11,6 +11,8 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'trial_server.dart';
+
 bool get playEdition =>
     const bool.fromEnvironment('NUDGR_PLAY') && Platform.isAndroid;
 
@@ -21,7 +23,8 @@ const plans = {
 };
 
 class Access {
-  Access(this.kind, this.checked, this.end);
+  Access(this.kind, this.checked, this.end, {this.renews = false});
+  final bool renews;
   final String kind;
   final DateTime checked;
   final DateTime? end;
@@ -48,7 +51,12 @@ class Access {
         kind != 'lifetime') {
       throw const FormatException();
     }
-    return Access(kind, local, remaining == null ? null : local.add(remaining));
+    return Access(
+      kind,
+      local,
+      remaining == null ? null : local.add(remaining),
+      renews: json['renews'] == true,
+    );
   }
 
   DateTime get refreshBy {
@@ -93,22 +101,11 @@ Future<({String customer, DateTime? reviewUntil})> billingAccount(
   );
 }
 
-Future<DateTime?> confirmedTrial(
-  FirebaseFirestore db,
-  String uid, {
-  bool activate = false,
-}) async {
-  final ref = db.doc('users/$uid/playTrial/confirmed');
-  if (activate) {
-    await db.runTransaction((tx) async {
-      final existing = await tx.get(ref);
-      if (!existing.exists) {
-        tx.set(ref, {'startedAt': FieldValue.serverTimestamp()});
-      }
-    });
-  }
-  final snapshot = await ref.get(const GetOptions(source: Source.server));
-  if (!snapshot.exists && !activate) return null;
+Future<DateTime?> confirmedTrial(FirebaseFirestore db, String uid) async {
+  final snapshot = await db
+      .doc('users/$uid/playTrial/confirmed')
+      .get(const GetOptions(source: Source.server));
+  if (!snapshot.exists) return null;
   return (snapshot.get('startedAt') as Timestamp).toDate().toUtc();
 }
 
@@ -122,7 +119,12 @@ Map<String, dynamic> accessRecord(
     throw StateError('Unverified customer');
   }
   final pro = info.entitlements.active[_entitlement];
-  var kind = trialStart == null ? 'eligible' : 'trial';
+  var kind = trialStart != null
+      ? 'trial'
+      : info.entitlements.all.containsKey(_entitlement)
+      ? 'expired'
+      : 'eligible';
+  var renews = false;
   DateTime? until = trialStart?.add(const Duration(days: 7));
   if (pro != null) {
     final parts = pro.productIdentifier.split(':');
@@ -143,6 +145,10 @@ Map<String, dynamic> accessRecord(
     if ((kind == 'lifetime') != (until == null)) {
       throw StateError('Unexpected expiry');
     }
+    if (pro.periodType == PeriodType.trial) {
+      kind = 'trial';
+      renews = pro.willRenew;
+    }
   }
   if (pro == null && reviewUntil != null && reviewUntil.isAfter(now)) {
     kind = 'review';
@@ -154,6 +160,7 @@ Map<String, dynamic> accessRecord(
   }
   return {
     'kind': kind,
+    if (renews && kind == 'trial') 'renews': true,
     'now': now.millisecondsSinceEpoch,
     'until': until?.millisecondsSinceEpoch,
   };
@@ -183,6 +190,21 @@ String? planFor(StoreProduct product) {
   return id;
 }
 
+SubscriptionOption? trialOption(StoreProduct product) {
+  if (planFor(product) != 'nudgr_monthly') return null;
+  return (product.subscriptionOptions ?? const <SubscriptionOption>[])
+      .where(
+        (o) =>
+            !o.isBasePlan &&
+            !o.isPrepaid &&
+            o.id.startsWith('monthly:') &&
+            o.pricingPhases.length == 2 &&
+            o.freePhase?.price.amountMicros == 0 &&
+            const {'P7D', 'P1W'}.contains(o.freePhase?.billingPeriod?.iso8601),
+      )
+      .firstOrNull;
+}
+
 SubscriptionOption? baseOption(StoreProduct product) {
   final base = plans[product.identifier.split(':').first]?.$2;
   return (product.subscriptionOptions ??
@@ -192,7 +214,11 @@ SubscriptionOption? baseOption(StoreProduct product) {
 }
 
 class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
-  PlayAccess(this.uid, this._prefs) {
+  PlayAccess(
+    this.uid,
+    this._prefs, {
+    this.trialServer = TrialServer.configured,
+  }) {
     WidgetsBinding.instance.addObserver(this);
     if (!_apiKey.startsWith('goog_')) {
       checking = false;
@@ -219,6 +245,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, dynamic>? _prior;
 
   final String uid;
+  final TrialServer trialServer;
   final SharedPreferences _prefs;
   late final _key = 'play_store_v3_${sha256.convert(utf8.encode(uid))}';
   static Future<void> _queue = Future.value();
@@ -234,10 +261,20 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   bool get canBuy =>
       access?.canChoosePlan == true && !checking && !busy && _verified;
 
-  Future<void> confirmTrial() async {
-    if (access?.kind == 'eligible' && !busy && !checking) {
-      await _run(activate: true);
-    }
+  bool get renewalPending => allowed && access!.renews;
+
+  bool get canStartTrial {
+    final monthly = products['nudgr_monthly']?.storeProduct;
+    return access?.kind == 'eligible' &&
+        trialServer.available &&
+        monthly != null &&
+        trialOption(monthly) != null;
+  }
+
+  Future<void> startTrial() async {
+    final package = products['nudgr_monthly'];
+    if (!canBuy || !canStartTrial || package == null) return;
+    await _run(package: package, trial: true);
   }
 
   @override
@@ -250,7 +287,9 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   void _schedule() {
     _timer?.cancel();
     if (!allowed) return;
-    _timer = Timer(access!.refreshBy.difference(DateTime.now()), () {
+    final left = access!.refreshBy.difference(DateTime.now());
+    const retry = Duration(minutes: 1);
+    _timer = Timer(renewalPending && left > retry ? retry : left, () {
       _emit();
       if (!_closed) unawaited(refresh());
     });
@@ -326,9 +365,21 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     await _run(package: package);
   }
 
-  Future<void> _run({Package? package, bool activate = false}) {
+  Future<void> _stopRenewal(
+    String customer,
+    DateTime? reviewUntil,
+    DateTime? trialStart,
+  ) async {
+    if (!renewalPending) return;
+    if (!await trialServer.stopRenewal(customer)) return;
+    _checkUser();
+    await Purchases.invalidateCustomerInfoCache();
+    await _apply(await Purchases.getCustomerInfo(), reviewUntil, trialStart);
+  }
+
+  Future<void> _run({Package? package, bool trial = false}) {
     if (_closed || busy || !_apiKey.startsWith('goog_')) return Future.value();
-    busy = package != null || activate;
+    busy = package != null;
     checking = !busy;
     _verified = false;
     message = null;
@@ -355,25 +406,25 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
               ).timeout(const Duration(seconds: 15));
         await _apply(info, account.reviewUntil, start);
         if (!access!.canChoosePlan) return;
-        if (activate && access?.kind == 'eligible') {
-          _checkUser();
-          final confirmed = await confirmedTrial(
-            db,
-            uid,
-            activate: true,
-          ).timeout(const Duration(seconds: 20));
-          _checkUser();
-          await Purchases.invalidateCustomerInfoCache();
-          await _apply(
-            await Purchases.getCustomerInfo(),
-            account.reviewUntil,
-            confirmed,
-          );
+        if (package == null) {
+          await _stopRenewal(account.customer, account.reviewUntil, start);
         }
         if (package != null) {
           _checkUser();
           final product = package.storeProduct;
-          final option = baseOption(product);
+          final option = trial ? trialOption(product) : baseOption(product);
+          if (trial) {
+            if (access!.kind != 'eligible' || option == null) {
+              message = 'The free trial is no longer available. Choose a plan.';
+              return;
+            }
+            if (!await trialServer.ready(account.customer)) {
+              message =
+                  'The free trial is unavailable right now. Try again later.';
+              return;
+            }
+            _checkUser();
+          }
           if (option == null && product.identifier != 'nudgr_lifetime') {
             message = 'This offer is no longer available. Refresh to see current plans.';
             return;
@@ -384,7 +435,11 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
                 : PurchaseParams.package(package),
           );
           await _apply(result.customerInfo, account.reviewUntil, start);
-          if (!allowed || access!.canChoosePlan) {
+          if (trial && renewalPending) {
+            await _stopRenewal(account.customer, account.reviewUntil, start);
+            return;
+          }
+          if (!allowed || (!trial && access!.canChoosePlan)) {
             message =
                 'Purchase not confirmed. Tap Retry to check your account.';
           }
@@ -408,6 +463,9 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
             'Payment pending. Reopen Nudgr once Google Play confirms it.',
           PurchasesErrorCode.receiptAlreadyInUseError =>
             'Sign in with the original Nudgr account.',
+          PurchasesErrorCode.productAlreadyPurchasedError
+              when access?.kind == 'trial' =>
+            'Monthly is available when your trial ends. Yearly and Lifetime are available now.',
           PurchasesErrorCode.productAlreadyPurchasedError =>
             'Already purchased. Check your original Nudgr account.',
           _ => 'Unable to verify access. Reconnect and retry.',

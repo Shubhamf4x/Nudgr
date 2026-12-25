@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/models/user_model.dart';
 import '../utils/validators.dart';
+import 'cloud_erase.dart';
 
 class _StaleAlias implements Exception {}
 
@@ -183,18 +185,7 @@ class AuthService {
       _saveRegisteredUsers(users);
     } else {
       final now = DateTime.now().toIso8601String();
-      Map<String, dynamic>? profile;
-      try {
-        final snapshot = await _usersRef
-            .doc(fbUser.uid)
-            .get()
-            .timeout(const Duration(seconds: 3));
-        profile = snapshot.data() as Map<String, dynamic>?;
-      } on FirebaseException {
-        profile = null;
-      } on TimeoutException {
-        profile = null;
-      }
+      final profile = await _cloudProfile(fbUser.uid);
       final displayName =
           profile?['displayName'] as String? ??
           fbUser.displayName ??
@@ -229,6 +220,25 @@ class AuthService {
 
     return _rememberSession(userData);
   }
+
+  Future<Map<String, dynamic>?> _cloudProfile(String uid) async {
+    try {
+      final snapshot = await _usersRef
+          .doc(uid)
+          .get()
+          .timeout(const Duration(seconds: 5));
+      return snapshot.data() as Map<String, dynamic>?;
+    } on FirebaseException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  static String chosenName(Object? saved, String fallback) =>
+      saved is String && saved.trim().isNotEmpty && saved != 'User'
+      ? saved
+      : fallback;
 
   Future<UserModel> register({
     required String email,
@@ -359,17 +369,23 @@ class AuthService {
       userData['isOnline'] = true;
       userData['lastSeen'] = DateTime.now().toIso8601String();
       if (photoUrl != null) userData['photoUrl'] = photoUrl;
-      if (displayName.isNotEmpty) userData['displayName'] = displayName;
+      userData['displayName'] = chosenName(
+        userData['displayName'],
+        displayName,
+      );
       userData['isGoogleAccount'] = true;
       users[existingIndex] = userData;
       _saveRegisteredUsers(users);
     } else {
       final now = DateTime.now().toIso8601String();
-      final username = InputValidators.sanitizeUsername(displayName);
+      final profile = await _cloudProfile(fbUser.uid);
+      final username =
+          profile?['username'] as String? ??
+          InputValidators.sanitizeUsername(displayName);
       userData = <String, dynamic>{
         'id': fbUser.uid,
         'email': normalizedEmail,
-        'displayName': displayName,
+        'displayName': chosenName(profile?['displayName'], displayName),
         'username': username,
         'photoUrl': photoUrl,
         'bio': null,
@@ -422,11 +438,13 @@ class AuthService {
     final cloudUpdated =
         DateTime.tryParse(cloudData['updatedAt'] as String? ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0);
-    if (!cloudUpdated.isAfter(_currentUser!.updatedAt)) return;
+    if (cloudUpdated.isBefore(_currentUser!.updatedAt)) return;
 
     final merged = _currentUser!.copyWith(
-      displayName:
-          (cloudData['displayName'] as String?) ?? _currentUser!.displayName,
+      displayName: chosenName(
+        cloudData['displayName'],
+        _currentUser!.displayName,
+      ),
       username: (cloudData['username'] as String?) ?? _currentUser!.username,
       photoUrl: (cloudData['photoUrl'] as String?) ?? _currentUser!.photoUrl,
       bio: (cloudData['bio'] as String?) ?? _currentUser!.bio,
@@ -523,12 +541,14 @@ class AuthService {
       });
     } else {
       final ref = _usersRef.doc(updated.id);
-      await _firestore.runTransaction((tx) async {
-        final exists = (await tx.get(ref)).exists;
-        final data = updated.toJson()..remove('preferences');
-        if (exists) data.remove('createdAt');
-        tx.set(ref, data, SetOptions(merge: true));
-      });
+      await _firestore
+          .runTransaction((tx) async {
+            final exists = (await tx.get(ref)).exists;
+            final data = updated.toJson()..remove('preferences');
+            if (exists) data.remove('createdAt');
+            tx.set(ref, data, SetOptions(merge: true));
+          })
+          .timeout(const Duration(seconds: 15));
     }
     _currentUser = updated;
     await _prefs!.setString('current_user', jsonEncode(updated.toJson()));
@@ -559,18 +579,88 @@ class AuthService {
       email: fbUser.email!,
       password: currentPassword,
     );
-    await fbUser.reauthenticateWithCredential(credential);
-    await fbUser.updatePassword(newPassword);
+    try {
+      await fbUser.reauthenticateWithCredential(credential);
+      await fbUser.updatePassword(newPassword);
+    } on fb.FirebaseAuthException catch (e) {
+      throw Exception(switch (e.code) {
+        'wrong-password' ||
+        'invalid-credential' => 'Your current password is incorrect.',
+        _ => _firebaseAuthErrorMessage(e),
+      });
+    }
+  }
+
+  Future<void> confirmIdentity({String? password}) async {
+    final user = _firebaseAuth.currentUser;
+    if (user == null || user.uid != _currentUser?.id) {
+      throw Exception('Sign out, sign in again and retry.');
+    }
+    try {
+      final fb.AuthCredential credential;
+      if (_currentUser!.isGoogleAccount) {
+        final google = await _googleSignIn.signIn();
+        if (google == null) throw Exception('Account deletion canceled.');
+        final auth = await google.authentication.timeout(
+          const Duration(seconds: 20),
+        );
+        credential = fb.GoogleAuthProvider.credential(
+          accessToken: auth.accessToken,
+          idToken: auth.idToken,
+        );
+      } else {
+        if (password == null || password.isEmpty) {
+          throw Exception('Enter your password to delete your account.');
+        }
+        credential = fb.EmailAuthProvider.credential(
+          email: user.email!,
+          password: password,
+        );
+      }
+      await user
+          .reauthenticateWithCredential(credential)
+          .timeout(const Duration(seconds: 20));
+      await user.getIdToken(true).timeout(const Duration(seconds: 20));
+    } on fb.FirebaseAuthException catch (e) {
+      throw Exception(switch (e.code) {
+        'user-mismatch' => 'Choose the Google account you use with Nudgr.',
+        'wrong-password' || 'invalid-credential' =>
+          _currentUser!.isGoogleAccount
+              ? 'Google could not verify your account. Try again.'
+              : 'That password is incorrect.',
+        _ => _firebaseAuthErrorMessage(e),
+      });
+    } on PlatformException {
+      throw Exception('Could not reach Google. Check your connection.');
+    } on TimeoutException {
+      throw Exception('Network timeout. Nothing was deleted.');
+    }
   }
 
   Future<void> deleteAccount() async {
-    if (_currentUser == null) throw Exception('Not authenticated');
-
     final user = _firebaseAuth.currentUser;
-    if (user == null || user.uid != _currentUser!.id) {
-      throw StateError('Sign in again to delete your account.');
+    if (user == null || user.uid != _currentUser?.id) {
+      throw Exception('Sign out, sign in again and retry.');
     }
-    await user.delete();
+    try {
+      await eraseCloudAccount(
+        _firestore,
+        user.uid,
+        username: _currentUser!.username,
+      );
+      await user.delete();
+    } on TimeoutException {
+      throw Exception(
+        'Deletion did not finish. Check your connection and retry.',
+      );
+    } on FirebaseException {
+      throw Exception(
+        'Deletion did not finish. Check your connection and retry.',
+      );
+    }
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
     final users = _getRegisteredUsers()
       ..removeWhere((u) => u['id'] == user.uid);
     await _saveRegisteredUsers(users);

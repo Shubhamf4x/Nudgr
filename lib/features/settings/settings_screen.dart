@@ -55,11 +55,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Edit Profile',
                 onTap: () => _showEditProfileSheet(),
               ),
-              _buildListTile(
-                icon: Icons.lock_outline_rounded,
-                title: 'Change Password',
-                onTap: () => _showChangePasswordDialog(),
-              ),
+              if (context.select<AuthProvider, bool>(
+                (auth) => !(auth.user?.isGoogleAccount ?? true),
+              ))
+                _buildListTile(
+                  icon: Icons.lock_outline_rounded,
+                  title: 'Change Password',
+                  onTap: () => _showChangePasswordDialog(),
+                ),
             ]),
             _buildSection('Appearance', [
               _buildListTile(
@@ -209,6 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 16),
             TextField(
               controller: nameController,
+              maxLength: 100,
               style: AppTextStyles.googleSans(fontSize: 15),
               decoration: InputDecoration(
                 labelText: 'Display Name',
@@ -231,8 +235,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onPressed: () async {
                   final newName = nameController.text.trim();
                   if (newName.isNotEmpty) {
-                    await auth.updateProfile(displayName: newName);
-                    if (ctx.mounted) Navigator.pop(ctx);
+                    final saved = await auth.updateProfile(
+                      displayName: newName,
+                    );
+                    if (!ctx.mounted) return;
+                    if (saved) {
+                      Navigator.pop(ctx);
+                      return;
+                    }
+                    await showDialog<void>(
+                      context: ctx,
+                      builder: (dialog) => AlertDialog(
+                        title: const Text('Name not saved'),
+                        content: Text(auth.error ?? 'Please try again.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialog),
+                            child: const Text('OK'),
+                          ),
+                        ],
+                      ),
+                    );
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -373,7 +396,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     content: Text(
                       success
                           ? 'Password changed successfully'
-                          : 'Failed to change password',
+                          : auth.error ?? 'Could not change your password.',
                     ),
                   ),
                 );

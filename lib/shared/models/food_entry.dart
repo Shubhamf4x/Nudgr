@@ -18,7 +18,9 @@ class FoodEntry {
     required this.carbs,
     required this.fat,
     this.labelCalories,
+    this.updatedAt,
   });
+  final DateTime? updatedAt;
   final String id, day, name;
   final Meal meal;
   final double protein, carbs, fat;
@@ -40,6 +42,7 @@ class FoodEntry {
     'carbs': carbs,
     'fat': fat,
     'labelCalories': labelCalories,
+    if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
   };
   factory FoodEntry.fromJson(Map<String, dynamic> row) => FoodEntry(
     id: row['id'],
@@ -50,6 +53,7 @@ class FoodEntry {
     carbs: (row['carbs'] as num).toDouble(),
     fat: (row['fat'] as num).toDouble(),
     labelCalories: (row['labelCalories'] as num?)?.toDouble(),
+    updatedAt: DateTime.tryParse('${row['updatedAt']}'),
   );
 }
 

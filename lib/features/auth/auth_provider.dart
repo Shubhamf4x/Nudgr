@@ -32,7 +32,18 @@ class AuthProvider extends ChangeNotifier {
   bool get isAuthenticated => _state == AuthState.authenticated;
   bool get onboardingComplete => _onboardingComplete;
 
-  bool get cloudSyncEnabled => _user?.isGoogleAccount ?? false;
+  bool get cloudSyncEnabled => _user != null;
+
+  void reloadUser() {
+    final saved = _authService.currentUser;
+    if (saved == null || saved.id != _user?.id) return;
+    if (saved.displayName == _user!.displayName &&
+        saved.username == _user!.username) {
+      return;
+    }
+    _user = saved;
+    notifyListeners();
+  }
 
   Future<void> initialize() async {
     _state = AuthState.loading;
@@ -200,7 +211,10 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString().replaceFirst('Exception: ', '');
+      final text = e.toString();
+      _error = text.contains('Username') || text.contains('Invalid')
+          ? text.replaceFirst('Exception: ', '')
+          : 'Could not save. Check your connection and try again.';
       notifyListeners();
       return false;
     }
@@ -217,9 +231,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> deleteAccount() async {
+  Future<bool> deleteAccount({String? password}) async {
     try {
       final uid = _user!.id;
+      await _authService.confirmIdentity(password: password);
       await _syncService.clearUserData();
       try {
         await _authService.deleteAccount();

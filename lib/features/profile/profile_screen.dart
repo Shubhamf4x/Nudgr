@@ -23,6 +23,7 @@ import '../../core/constants/color_constants.dart';
 import '../../core/services/update_service.dart';
 import '../../shared/providers/sync_provider.dart';
 import '../auth/auth_provider.dart';
+import '../auth/delete_account.dart';
 import '../auth/login_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -247,41 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _buildMenuItems(context),
                   const SizedBox(height: 16),
                   TextButton(
-                    onPressed: () async {
-                      final auth = context.read<AuthProvider>();
-                      final yes = await showDialog<bool>(
-                        context: context,
-                        builder: (dialog) => AlertDialog(
-                          title: const Text('Delete account?'),
-                          content: Text(
-                            playEdition
-                                ? 'Cancel any Google Play subscription first. Deleting your account permanently removes your data and access, but does not stop billing.'
-                                : 'This permanently deletes your account and its saved data.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dialog, false),
-                              child: const Text('Cancel'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(dialog, true),
-                              child: const Text('Delete account'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (yes != true) return;
-                      final done = await auth.deleteAccount();
-                      if (!done && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              auth.error ?? 'Sign in again and retry.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
+                    onPressed: () => confirmAccountDeletion(context),
                     child: const Text('Delete account'),
                   ),
                   _buildSignOutButton(context, context.read<AuthProvider>()),
@@ -567,15 +534,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ],
-              ] else ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Sign in with Google to sync your data across devices.',
-                  style: AppTextStyles.googleSans(
-                    fontSize: 12,
-                    color: Colors.grey,
-                  ),
-                ),
               ],
             ],
           ),

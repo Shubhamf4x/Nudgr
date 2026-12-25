@@ -3,6 +3,7 @@ import '../../core/theme/glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/database_service.dart';
+import '../../core/services/sync_service.dart';
 import '../../shared/models/food_entry.dart';
 
 class NutritionSummary extends StatefulWidget {
@@ -79,7 +80,11 @@ class _NutritionSummaryState extends State<NutritionSummary> {
     );
     if (!mounted || targets == null) return;
     try {
-      await db.saveNutritionTargets(targets);
+      await db.saveNutritionTargets(
+        targets,
+        at: DateTime.now().toIso8601String(),
+      );
+      await SyncService.getInstance().saveTargetsToFirestore();
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) {
