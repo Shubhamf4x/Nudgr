@@ -1,6 +1,8 @@
 import '../../core/theme/app_text_styles.dart';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/services/notification_service.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -43,7 +45,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       iconColor: Color(0xff575e74),
       iconBgColor: Color(0xffe2e4ed),
       title: 'Track your macros',
-      description: 'Log food and see your daily calories, protein, carbs and fat.',
+      description:
+          'Log food and see your daily calories, protein, carbs and fat.',
     ),
   ];
 
@@ -184,7 +187,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onPressed: _onNext,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        foregroundColor: Theme.of(context)
+                            .colorScheme
+                            .onPrimary,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),

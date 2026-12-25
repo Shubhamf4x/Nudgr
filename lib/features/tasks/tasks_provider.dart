@@ -200,22 +200,6 @@ class TasksProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> addCategory(CategoryModel category) async {
-    await Future.wait([
-      _db.saveCategory(category),
-      _sync.saveCategoryToFirestore(category),
-    ]);
-    await loadData();
-  }
-
-  Future<void> deleteCategory(String categoryId) async {
-    await Future.wait([
-      _db.deleteCategory(categoryId),
-      _sync.deleteCategoryFromFirestore(categoryId),
-    ]);
-    await loadData();
-  }
-
   void updateFilter({
     String? categoryId,
     String? priority,

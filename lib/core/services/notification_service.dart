@@ -1,7 +1,5 @@
 import '../../shared/models/task_model.dart';
 
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -17,63 +15,10 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import '../../core/theme/app_text_styles.dart';
 import '../../core/constants/color_constants.dart';
 
-class NotificationItem {
-  final String id;
-  final String title;
-  final String body;
-  final String type;
-  final bool isRead;
-  final DateTime createdAt;
-  final Map<String, dynamic>? data;
-
-  const NotificationItem({
-    required this.id,
-    required this.title,
-    required this.body,
-    required this.type,
-    this.isRead = false,
-    required this.createdAt,
-    this.data,
-  });
-
-  factory NotificationItem.fromJson(Map<String, dynamic> json) =>
-      NotificationItem(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        body: json['body'] as String,
-        type: json['type'] as String,
-        isRead: json['isRead'] as bool? ?? false,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        data: json['data'] as Map<String, dynamic>?,
-      );
-
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'title': title,
-    'body': body,
-    'type': type,
-    'isRead': isRead,
-    'createdAt': createdAt.toIso8601String(),
-    'data': data,
-  };
-
-  NotificationItem copyWith({bool? isRead}) => NotificationItem(
-    id: id,
-    title: title,
-    body: body,
-    type: type,
-    isRead: isRead ?? this.isRead,
-    createdAt: createdAt,
-    data: data,
-  );
-}
-
 class NotificationService {
   static NotificationService? _instance;
-  static SharedPreferences? _prefs;
   static final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
-  List<NotificationItem> _notifications = [];
   static bool _initialized = false;
 
   NotificationService._();
@@ -84,8 +29,8 @@ class NotificationService {
   }
 
   Future<void> initialize() async {
-    _prefs = await SharedPreferences.getInstance();
-    _loadNotifications();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('notifications');
 
     if (!_initialized) {
       tz_data.initializeTimeZones();
@@ -137,7 +82,6 @@ class NotificationService {
         ?.createNotificationChannel(channel);
   }
 
-  List<NotificationItem> get notifications => List.unmodifiable(_notifications);
   Future<void> _alertWork = Future.value();
   int _alertRevision = 0;
 
@@ -171,12 +115,7 @@ class NotificationService {
       if (defaultTargetPlatform != TargetPlatform.android &&
           task.dueTime?.isAfter(now) == true) {
         wanted.add(id);
-        await scheduleTaskNotification(
-          task.id,
-          task.title,
-          task.dueTime!,
-          record: false,
-        );
+        await scheduleTaskNotification(task.id, task.title, task.dueTime!);
       }
       if (revision != _alertRevision) return;
       if (task.reminderTime?.isAfter(now) == true &&
@@ -186,12 +125,7 @@ class NotificationService {
                 task.dueTime!.subtract(const Duration(minutes: 5)),
               ))) {
         wanted.add(id + 1);
-        await scheduleTaskReminder(
-          task.id,
-          task.title,
-          task.reminderTime!,
-          record: false,
-        );
+        await scheduleTaskReminder(task.id, task.title, task.reminderTime!);
       }
     }
     for (final entry in pending) {
@@ -243,49 +177,6 @@ class NotificationService {
     await _localNotifications.cancelAll();
   });
 
-  void reloadForOwner() {
-    _notifications = [];
-    _loadNotifications();
-  }
-
-  void _loadNotifications() {
-    final jsonString = _prefs?.getString('notifications');
-    if (jsonString != null) {
-      final jsonList = jsonDecode(jsonString) as List<dynamic>;
-      _notifications = jsonList
-          .map((e) => NotificationItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-    }
-  }
-
-  Future<void> _saveNotifications() async {
-    final jsonList = _notifications.map((n) => n.toJson()).toList();
-    await _prefs!.setString('notifications', jsonEncode(jsonList));
-  }
-
-  Future<void> addNotification({
-    required String title,
-    required String body,
-    required String type,
-    Map<String, dynamic>? data,
-  }) async {
-    final notification = NotificationItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: title,
-      body: body,
-      type: type,
-      createdAt: DateTime.now(),
-      data: data,
-    );
-    _notifications.insert(0, notification);
-    await _saveNotifications();
-  }
-
-  Future<void> clearAll() async {
-    _notifications.clear();
-    await _saveNotifications();
-  }
-
   Future<void> _zonedScheduleWithFallback(
     int id,
     String title,
@@ -323,9 +214,8 @@ class NotificationService {
   Future<void> scheduleTaskNotification(
     String taskId,
     String taskTitle,
-    DateTime dueTime, {
-    bool record = true,
-  }) async {
+    DateTime dueTime,
+  ) async {
     if (dueTime.isBefore(DateTime.now())) return;
 
     final notificationId = taskId.hashCode.abs() % 2147483647;
@@ -354,14 +244,6 @@ class NotificationService {
         ),
       ),
     );
-
-    if (!record) return;
-    await addNotification(
-      title: 'Task Due Now',
-      body: taskTitle,
-      type: 'task_due',
-      data: {'taskId': taskId, 'dueTime': dueTime.toIso8601String()},
-    );
   }
 
   Future<void> cancelTaskNotification(String taskId) async {
@@ -378,9 +260,8 @@ class NotificationService {
   Future<void> scheduleTaskReminder(
     String taskId,
     String taskTitle,
-    DateTime reminderTime, {
-    bool record = true,
-  }) async {
+    DateTime reminderTime,
+  ) async {
     if (reminderTime.isBefore(DateTime.now())) return;
 
     final notificationId = (taskId.hashCode.abs() % 2147483647) + 1;
@@ -407,14 +288,6 @@ class NotificationService {
           presentSound: true,
         ),
       ),
-    );
-
-    if (!record) return;
-    await addNotification(
-      title: 'Task Reminder',
-      body: taskTitle,
-      type: 'task_reminder',
-      data: {'taskId': taskId, 'reminderTime': reminderTime.toIso8601String()},
     );
   }
 

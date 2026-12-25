@@ -1,4 +1,5 @@
 import '../../core/theme/app_text_styles.dart';
+
 import 'package:flutter/material.dart';
 
 class EmptyState extends StatelessWidget {
@@ -28,7 +29,8 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(

@@ -40,12 +40,13 @@ class UserModel extends Equatable {
     photoUrl: json['photoUrl'] as String?,
     bio: json['bio'] as String?,
     isOnline: json['isOnline'] as bool? ?? false,
-    lastSeen: DateTime.tryParse(json['lastSeen'] as String? ?? '') ??
+    lastSeen:
+        DateTime.tryParse(json['lastSeen'] as String? ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0),
-    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-        DateTime.now(),
-    updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
-        DateTime.now(),
+    createdAt:
+        DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+    updatedAt:
+        DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
     preferences: (json['preferences'] as Map<String, dynamic>?) ?? {},
     statistics: (json['statistics'] as Map<String, dynamic>?) ?? {},
     isGoogleAccount: json['isGoogleAccount'] as bool? ?? false,

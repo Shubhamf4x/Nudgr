@@ -118,10 +118,17 @@ class StepTrackingService : Service(), SensorEventListener {
         goal = intent?.getIntExtra(EXTRA_GOAL, 10000) ?: (saved[PREF_GOAL] as? Number)?.toInt() ?: 10000
         prefs().edit { putLong(PREF_GOAL, goal.toLong()) }
         val notification = buildNotification(steps, goal)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (error: RuntimeException) {
+            android.util.Log.w("Nudgr", "Step tracking unavailable: " + error.javaClass.simpleName)
+            MainActivity.stepChannel?.invokeMethod("trackingUnavailable", null)
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (!registered) {
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager

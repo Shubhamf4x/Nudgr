@@ -126,3 +126,18 @@ test('webhooks need the secret and only act on new Play trials', async () => {
   assert.equal((await post('/webhook', { event }, signed)).status, 200);
   assert.equal(cancels().length, 1);
 });
+
+test('busy addresses are limited before RevenueCat is called', async () => {
+  const keys = [];
+  const LIMIT = {
+    limit: async ({ key }) => {
+      keys.push(key);
+      return { success: keys.length < 2 };
+    },
+  };
+  const headers = { 'CF-Connecting-IP': '203.0.113.5' };
+  assert.equal((await post('/ready', { customer }, headers, { ...env, LIMIT })).status, 200);
+  assert.equal((await post('/stop', { customer }, headers, { ...env, LIMIT })).status, 429);
+  assert.deepEqual(keys, ['203.0.113.5', '203.0.113.5']);
+  assert.equal(calls.length, 1);
+});

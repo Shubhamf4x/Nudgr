@@ -1,4 +1,5 @@
 import '../../core/theme/app_text_styles.dart';
+
 import 'package:flutter/material.dart';
 
 class NudgrTextField extends StatefulWidget {
@@ -82,7 +83,9 @@ class _NudgrTextFieldState extends State<NudgrTextField> {
             suffixIcon: widget.obscureText
                 ? IconButton(
                     icon: Icon(
-                      _obscureText ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                      _obscureText
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded,
                       size: 20,
                       color: Colors.grey,
                     ),

@@ -25,22 +25,4 @@ class InputValidators {
     if (username.length > maxUsernameLength) return false;
     return _usernameAllowed.hasMatch(username);
   }
-
-  static String? validateEmail(String? value) {
-    final v = (value ?? '').trim();
-    if (v.isEmpty) return 'Please enter your email';
-    if (v.length > 320) return 'Email is too long';
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) {
-      return 'Please enter a valid email';
-    }
-    return null;
-  }
-
-  static String? validatePassword(String? value) {
-    final v = value ?? '';
-    if (v.isEmpty) return 'Please enter a password';
-    if (v.length < 6) return 'Password must be at least 6 characters';
-    if (v.length > 128) return 'Password must be at most 128 characters';
-    return null;
-  }
 }

@@ -584,10 +584,6 @@ class SyncService {
       _enqueue('notes', value.id, value.toJson());
   Future<void> deleteNoteFromFirestore(String id) =>
       _enqueue('notes', id, null);
-  Future<void> saveCategoryToFirestore(CategoryModel value) =>
-      _enqueue('categories', value.id, value.toJson());
-  Future<void> deleteCategoryFromFirestore(String id) =>
-      _enqueue('categories', id, null);
   Future<void> saveFocusSessionToFirestore(FocusSessionModel value) =>
       _enqueue('focus_sessions', value.id, value.toJson());
   Future<void> deleteFocusSessionsFromFirestore(Set<String> ids) =>
