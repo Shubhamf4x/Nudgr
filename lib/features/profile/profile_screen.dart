@@ -1,3 +1,4 @@
+import '../billing/plan_screen.dart';
 import '../billing/play_access.dart';
 import '../../core/theme/glass.dart';
 
@@ -585,6 +586,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildMenuItems(BuildContext context) {
     final items = [
+      if (playEdition)
+        _MenuItem(
+          icon: Icons.credit_card_rounded,
+          title: 'Your plan',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PlanScreen()),
+          ),
+        ),
       _MenuItem(
         icon: Icons.settings_rounded,
         title: 'Settings',

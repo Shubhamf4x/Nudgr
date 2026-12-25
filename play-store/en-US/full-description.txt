@@ -16,4 +16,4 @@ Account and sync
 Sign in with Google to sync tasks, notes, focus history, daily step totals and your profile. With email sign-in, activity records stay on your device. Meal logs and theme preferences stay on your phone.
 
 Google Play access
-Try Nudgr for seven days per account. No automatic charge follows the trial. To continue, choose a monthly or yearly subscription or a one-time lifetime purchase. Subscriptions renew automatically until canceled in Google Play. You can still view and copy saved local records after the trial.
+Try Nudgr free for seven days, once per account. Your trial ends without a charge. Choose a paid plan to continue. Monthly and yearly plans renew automatically until canceled. Lifetime access is a one-time purchase. Your plan follows your Nudgr account across devices.

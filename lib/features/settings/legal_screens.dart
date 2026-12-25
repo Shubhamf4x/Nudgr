@@ -17,7 +17,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
           (
             'Google Play purchases',
             [
-              'Google Play processes payments. Firebase stores your trial start and a random customer ID. RevenueCat uses this ID, purchase records and device information to verify and restore access. Nudgr does not collect card details.',
+              'Google Play processes payments. Firebase stores a billing profile timestamp, a random customer ID and your trial start time if you confirm. RevenueCat uses this ID, purchase records and device information to verify and restore access. Nudgr does not collect card details.',
             ],
           ),
       ],
@@ -39,7 +39,7 @@ class TermsOfServiceScreen extends StatelessWidget {
           (
             'Trial and billing',
             [
-              'The Google Play edition includes seven days per account from first verified sign-in. No automatic charge follows. Afterward, choose a plan to continue. You can still view and copy local records.',
+              'Each account can start one seven-day trial by confirming ₹0 in Nudgr. The trial ends without a charge. Choose a paid plan to continue. Sign in with the same Nudgr account to use your plan on another device.',
               'Monthly and yearly subscriptions renew until canceled in Google Play. Lifetime is a one-time purchase for this account. Deleting your account ends access but does not cancel billing. Request refunds through Google Play.',
               'An internet connection is required for activation and at least once every 24 hours for verification.',
             ],

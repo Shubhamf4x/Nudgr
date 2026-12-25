@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudgr/features/billing/play_access.dart';
@@ -10,6 +11,7 @@ CustomerInfo response(
   DateTime now, {
   String? product,
   String? base,
+  PeriodType period = PeriodType.normal,
   DateTime? until,
   VerificationResult verification = VerificationResult.verified,
 }) {
@@ -27,6 +29,7 @@ CustomerInfo response(
         expirationDate: until?.toIso8601String(),
         productPlanIdentifier: base,
         store: Store.playStore,
+        periodType: period,
         verification: verification,
       ),
   };
@@ -44,31 +47,143 @@ CustomerInfo response(
 }
 
 void main() {
+  test(
+    'server-issued review access expires and leaves ordinary trials unchanged',
+    () async {
+      final db = FakeFirebaseFirestore();
+      final grant = deadline.add(const Duration(days: 365));
+      final ordinary = await billingAccount(db, 'other');
+      expect(ordinary.reviewUntil, isNull);
+      await db.doc('users/demo/playTrial/access').set({
+        'customer': 'demo',
+        'startedAt': Timestamp.fromDate(start),
+        'reviewUntil': Timestamp.fromDate(grant),
+      });
+      final demo = await billingAccount(db, 'demo');
+      expect(
+        accessRecord(response(deadline), reviewUntil: demo.reviewUntil)['kind'],
+        'review',
+      );
+      expect(
+        accessRecord(response(grant), reviewUntil: demo.reviewUntil)['kind'],
+        'eligible',
+      );
+      expect(
+        accessRecord(
+          response(deadline),
+          reviewUntil: ordinary.reviewUntil,
+        )['kind'],
+        'eligible',
+      );
+    },
+  );
   test('reinstall reuses the customer and first timestamp, other accounts are separate', () async {
     final db = FakeFirebaseFirestore();
-    final trial = await trialFor(db, 'first');
-    expect(await trialFor(db, 'first'), trial);
-    expect((await trialFor(db, 'other')).customer, isNot(trial.customer));
+    final trial = await billingAccount(db, 'first');
+    expect(await billingAccount(db, 'first'), trial);
+    expect((await billingAccount(db, 'other')).customer, isNot(trial.customer));
   });
 
-  test('server dates end the trial at 168 hours and revoked access returns to expired', () {
+  test('confirmation is independent of sign-in and cannot restart on another device', () async {
+    final db = FakeFirebaseFirestore();
+    await billingAccount(db, 'a');
+    expect(await confirmedTrial(db, 'a'), isNull);
+    final first = await confirmedTrial(db, 'a', activate: true);
+    expect(first, isNotNull);
+    expect(await confirmedTrial(db, 'a'), first);
+    expect(await confirmedTrial(db, 'a', activate: true), first);
+    expect(await confirmedTrial(db, 'b'), isNull);
+  });
+  test('trial expires at 168 hours without creating a subscription', () {
+    expect(accessRecord(response(start))['kind'], 'eligible');
     expect(
       accessRecord(
-        start,
         response(deadline.subtract(const Duration(milliseconds: 1))),
+        trialStart: start,
       )['kind'],
       'trial',
     );
-    expect(accessRecord(start, response(deadline))['kind'], 'expired');
+    expect(
+      accessRecord(response(deadline), trialStart: start)['kind'],
+      'expired',
+    );
     expect(
       accessRecord(
-        start,
-        response(deadline.add(const Duration(days: 1))),
+        response(deadline.add(const Duration(days: 30))),
+        trialStart: start,
       )['kind'],
       'expired',
     );
+    expect(
+      accessRecord(
+        response(deadline, product: 'nudgr_lifetime'),
+        trialStart: start,
+      )['kind'],
+      'lifetime',
+    );
   });
+  test('monthly base and introductory offer are selected independently', () {
+    const id = 'nudgr_monthly:monthly';
+    const monthly = PricingPhase(
+      Period(PeriodUnit.month, 1, 'P1M'),
+      RecurrenceMode.infiniteRecurring,
+      null,
+      Price('₹79', 79000000, 'INR'),
+      null,
+    );
+    const base = SubscriptionOption(
+      'monthly',
+      id,
+      'nudgr_monthly',
+      [monthly],
+      [],
+      true,
+      null,
+      false,
+      monthly,
+      null,
+      null,
+      null,
+      null,
+    );
+    StoreProduct product(String duration) {
+      final free = PricingPhase(
+        Period(PeriodUnit.day, 7, duration),
+        RecurrenceMode.finiteRecurring,
+        1,
+        const Price('₹0', 0, 'INR'),
+        OfferPaymentMode.freeTrial,
+      );
+      final offer = SubscriptionOption(
+        'monthly:trial-7d',
+        id,
+        'nudgr_monthly',
+        [free, monthly],
+        [],
+        false,
+        null,
+        false,
+        monthly,
+        free,
+        null,
+        null,
+        null,
+      );
+      return StoreProduct(
+        id,
+        '',
+        '',
+        79,
+        '₹79',
+        'INR',
+        defaultOption: offer,
+        subscriptionOptions: [offer, base],
+        subscriptionPeriod: 'P1M',
+      );
+    }
 
+    expect(baseOption(product('P7D')), base);
+  });
   test(
     'restored lifetime and canceled subscriptions retain their paid period',
     () {
@@ -80,17 +195,16 @@ void main() {
           base: kind,
           until: end,
         );
-        expect(accessRecord(start, info)['kind'], kind);
+        expect(accessRecord(info)['kind'], kind);
         expect(
           accessRecord(
-            start,
             response(end, product: 'nudgr_$kind:$kind', until: end),
           )['kind'],
           'expired',
         );
       }
       expect(
-        accessRecord(start, response(end, product: 'nudgr_lifetime'))['kind'],
+        accessRecord(response(end, product: 'nudgr_lifetime'))['kind'],
         'lifetime',
       );
     },
@@ -114,7 +228,7 @@ void main() {
           until: deadline,
         ),
       ]) {
-        expect(() => accessRecord(start, info), throwsStateError);
+        expect(() => accessRecord(info), throwsStateError);
       }
     },
   );

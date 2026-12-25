@@ -479,6 +479,23 @@ describe('Google Play trial', () => {
     await assertFails(db.doc(path + '2').set(trial()));
   });
 
+  it('binds the confirmed trial to one immutable server timestamp per account',async()=>{
+    const confirmed='users/'+UID_A+'/playTrial/confirmed';
+    const ref=authedDb(UID_A,'password').doc(confirmed);
+    const entry={startedAt:serverTimestamp()};
+    await assertSucceeds(ref.get());
+    await assertFails(ref.set({startedAt:new Date('2030-01-01')}));
+    await assertFails(ref.set({...entry,paid:true}));
+    await assertFails(authedDb(UID_B).doc(confirmed).set(entry));
+    await assertSucceeds(ref.set(entry));
+    await assertSucceeds(authedDb(UID_A).doc(confirmed).get());
+    await assertFails(authedDb(UID_B).doc(confirmed).get());
+    await assertFails(authedDb(null).doc(confirmed).get());
+    await assertFails(ref.update(entry));
+    await assertFails(ref.set(entry));
+    await assertFails(ref.delete());
+  });
+
   it('keeps customer identifiers private', async () => {
     for (const user of [UID_B, null]) {
       await assertFails(authedDb(user).doc(path).set(trial()));

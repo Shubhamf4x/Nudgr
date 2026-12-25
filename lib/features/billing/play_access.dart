@@ -28,13 +28,24 @@ class Access {
 
   factory Access.fromServer(Map<String, dynamic> json, DateTime local) {
     final kind = json['kind'] as String;
-    if (!{'trial', 'expired', 'monthly', 'yearly', 'lifetime'}.contains(kind)) {
+    if (!{
+      'review',
+      'trial',
+      'expired',
+      'eligible',
+      'monthly',
+      'yearly',
+      'lifetime',
+    }.contains(kind)) {
       throw const FormatException();
     }
     final remaining = json['until'] == null
         ? null
         : Duration(milliseconds: (json['until'] as int) - (json['now'] as int));
-    if (remaining == null && kind != 'expired' && kind != 'lifetime') {
+    if (remaining == null &&
+        kind != 'expired' &&
+        kind != 'eligible' &&
+        kind != 'lifetime') {
       throw const FormatException();
     }
     return Access(kind, local, remaining == null ? null : local.add(remaining));
@@ -45,14 +56,20 @@ class Access {
     return end != null && end!.isBefore(limit) ? end! : limit;
   }
 
+  bool get canChoosePlan =>
+      const {'eligible', 'expired', 'trial'}.contains(kind);
+
   bool allows(DateTime now) =>
-      kind != 'expired' && !now.isBefore(checked) && now.isBefore(refreshBy);
+      kind != 'expired' &&
+      kind != 'eligible' &&
+      !now.isBefore(checked) &&
+      now.isBefore(refreshBy);
 }
 
 const _apiKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
 const _entitlement = 'nudgr_pro';
 
-Future<({DateTime started, String customer})> trialFor(
+Future<({String customer, DateTime? reviewUntil})> billingAccount(
   FirebaseFirestore db,
   String uid,
 ) async {
@@ -71,19 +88,42 @@ Future<({DateTime started, String customer})> trialFor(
     snapshot = await ref.get(server);
   }
   return (
-    started: (snapshot.get('startedAt') as Timestamp).toDate(),
     customer: snapshot.get('customer') as String,
+    reviewUntil: (snapshot.data()?['reviewUntil'] as Timestamp?)?.toDate(),
   );
 }
 
-Map<String, dynamic> accessRecord(DateTime started, CustomerInfo info) {
+Future<DateTime?> confirmedTrial(
+  FirebaseFirestore db,
+  String uid, {
+  bool activate = false,
+}) async {
+  final ref = db.doc('users/$uid/playTrial/confirmed');
+  if (activate) {
+    await db.runTransaction((tx) async {
+      final existing = await tx.get(ref);
+      if (!existing.exists) {
+        tx.set(ref, {'startedAt': FieldValue.serverTimestamp()});
+      }
+    });
+  }
+  final snapshot = await ref.get(const GetOptions(source: Source.server));
+  if (!snapshot.exists && !activate) return null;
+  return (snapshot.get('startedAt') as Timestamp).toDate().toUtc();
+}
+
+Map<String, dynamic> accessRecord(
+  CustomerInfo info, {
+  DateTime? reviewUntil,
+  DateTime? trialStart,
+}) {
   final now = DateTime.parse(info.requestDate);
   if (info.entitlements.verification == VerificationResult.failed) {
     throw StateError('Unverified customer');
   }
   final pro = info.entitlements.active[_entitlement];
-  var kind = 'trial';
-  DateTime? until = started.add(const Duration(days: 7));
+  var kind = trialStart == null ? 'eligible' : 'trial';
+  DateTime? until = trialStart?.add(const Duration(days: 7));
   if (pro != null) {
     final parts = pro.productIdentifier.split(':');
     final plan = plans[parts.first];
@@ -103,6 +143,10 @@ Map<String, dynamic> accessRecord(DateTime started, CustomerInfo info) {
     if ((kind == 'lifetime') != (until == null)) {
       throw StateError('Unexpected expiry');
     }
+  }
+  if (pro == null && reviewUntil != null && reviewUntil.isAfter(now)) {
+    kind = 'review';
+    until = reviewUntil;
   }
   if (until != null && !until.isAfter(now)) {
     kind = 'expired';
@@ -128,7 +172,7 @@ String? planFor(StoreProduct product) {
         ? id
         : null;
   }
-  final option = product.defaultOption;
+  final option = baseOption(product);
   if (option == null ||
       !option.isBasePlan ||
       option.isPrepaid ||
@@ -137,6 +181,14 @@ String? planFor(StoreProduct product) {
     return null;
   }
   return id;
+}
+
+SubscriptionOption? baseOption(StoreProduct product) {
+  final base = plans[product.identifier.split(':').first]?.$2;
+  return (product.subscriptionOptions ??
+          [if (product.defaultOption != null) product.defaultOption!])
+      .where((o) => o.isBasePlan && o.id == base && !o.isPrepaid)
+      .firstOrNull;
 }
 
 class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
@@ -165,10 +217,10 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Map<String, dynamic>? _prior;
-  ({DateTime started, String customer})? _trial;
+
   final String uid;
   final SharedPreferences _prefs;
-  late final _key = 'rc_access_${sha256.convert(utf8.encode(uid))}';
+  late final _key = 'play_store_v3_${sha256.convert(utf8.encode(uid))}';
   static Future<void> _queue = Future.value();
   Timer? _timer;
   bool _closed = false;
@@ -180,15 +232,12 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   final products = <String, Package>{};
   bool get allowed => access?.allows(DateTime.now()) ?? false;
   bool get canBuy =>
-      access?.kind == 'expired' && !checking && !busy && _verified;
-  bool get showTrial =>
-      access?.kind == 'trial' &&
-      allowed &&
-      !(_prefs.getBool('${_key}_intro') ?? false);
+      access?.canChoosePlan == true && !checking && !busy && _verified;
 
-  Future<void> continueTrial() async {
-    await _prefs.setBool('${_key}_intro', true);
-    _emit();
+  Future<void> confirmTrial() async {
+    if (access?.kind == 'eligible' && !busy && !checking) {
+      await _run(activate: true);
+    }
   }
 
   @override
@@ -200,7 +249,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
 
   void _schedule() {
     _timer?.cancel();
-    if (access == null || access!.kind == 'expired') return;
+    if (!allowed) return;
     _timer = Timer(access!.refreshBy.difference(DateTime.now()), () {
       _emit();
       if (!_closed) unawaited(refresh());
@@ -236,9 +285,17 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     _checkUser();
   }
 
-  Future<void> _apply(CustomerInfo info, DateTime started) async {
+  Future<void> _apply(
+    CustomerInfo info,
+    DateTime? reviewUntil,
+    DateTime? trialStart,
+  ) async {
     _checkUser();
-    final record = accessRecord(started, info);
+    final record = accessRecord(
+      info,
+      reviewUntil: reviewUntil,
+      trialStart: trialStart,
+    );
     final local = DateTime.now();
     final prior = _prior;
     if (prior != null) {
@@ -252,7 +309,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
       record,
       DateTime.fromMillisecondsSinceEpoch(record['checked']),
     );
-    if (access!.kind != 'expired' && !allowed) {
+    if (access!.end != null && !allowed) {
       throw StateError('Refresh required');
     }
     _schedule();
@@ -261,7 +318,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     _emit();
   }
 
-  Future<void> refresh({bool restore = false}) => _run(restore: restore);
+  Future<void> refresh() => _run();
 
   Future<void> buy(String id) async {
     final package = products[id];
@@ -269,9 +326,9 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     await _run(package: package);
   }
 
-  Future<void> _run({bool restore = false, Package? package}) {
+  Future<void> _run({Package? package, bool activate = false}) {
     if (_closed || busy || !_apiKey.startsWith('goog_')) return Future.value();
-    busy = package != null;
+    busy = package != null || activate;
     checking = !busy;
     _verified = false;
     message = null;
@@ -279,28 +336,60 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     return _queue = _queue.then((_) async {
       try {
         _checkUser();
-        final trial = _trial ??= await trialFor(
+        final account = await billingAccount(
           FirebaseFirestore.instance,
           uid,
         ).timeout(const Duration(seconds: 15));
         _checkUser();
-        await _identify(trial.customer);
+        await _identify(account.customer);
         await Purchases.invalidateCustomerInfoCache();
-        final info = restore
-            ? await Purchases.restorePurchases()
-            : await Purchases.getCustomerInfo();
-        await _apply(info, trial.started);
-        if (allowed) return;
+        final info = await Purchases.getCustomerInfo();
+        _checkUser();
+        final db = FirebaseFirestore.instance;
+        final subscribed = info.entitlements.active.containsKey(_entitlement);
+        final start = subscribed
+            ? null
+            : await confirmedTrial(
+                db,
+                uid,
+              ).timeout(const Duration(seconds: 15));
+        await _apply(info, account.reviewUntil, start);
+        if (!access!.canChoosePlan) return;
+        if (activate && access?.kind == 'eligible') {
+          _checkUser();
+          final confirmed = await confirmedTrial(
+            db,
+            uid,
+            activate: true,
+          ).timeout(const Duration(seconds: 20));
+          _checkUser();
+          await Purchases.invalidateCustomerInfoCache();
+          await _apply(
+            await Purchases.getCustomerInfo(),
+            account.reviewUntil,
+            confirmed,
+          );
+        }
         if (package != null) {
           _checkUser();
+          final product = package.storeProduct;
+          final option = baseOption(product);
+          if (option == null && product.identifier != 'nudgr_lifetime') {
+            message = 'This offer is no longer available. Refresh to see current plans.';
+            return;
+          }
           final result = await Purchases.purchase(
-            PurchaseParams.package(package),
+            option != null
+                ? PurchaseParams.subscriptionOption(option)
+                : PurchaseParams.package(package),
           );
-          await _apply(result.customerInfo, trial.started);
-          if (!allowed) message = 'Purchase not confirmed. Restore purchases before trying again.';
+          await _apply(result.customerInfo, account.reviewUntil, start);
+          if (!allowed || access!.canChoosePlan) {
+            message =
+                'Purchase not confirmed. Tap Retry to check your account.';
+          }
           return;
         }
-        if (restore) message = 'No current purchase found for this account.';
         products.clear();
         final offering = (await Purchases.getOfferings()).current;
         for (final item in offering?.availablePackages ?? <Package>[]) {
@@ -320,7 +409,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
           PurchasesErrorCode.receiptAlreadyInUseError =>
             'Sign in with the original Nudgr account.',
           PurchasesErrorCode.productAlreadyPurchasedError =>
-            'Already purchased. Restore your purchases.',
+            'Already purchased. Check your original Nudgr account.',
           _ => 'Unable to verify access. Reconnect and retry.',
         };
         _verified =
