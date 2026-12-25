@@ -224,7 +224,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final link = find.text('7 days trial');
-    expect(find.textContaining('nothing renews'), findsOneWidget);
+    expect(find.textContaining('₹0'), findsNothing);
     expect(
       tester.getTopLeft(link).dy,
       greaterThan(tester.getBottomLeft(find.text('Lifetime')).dy),

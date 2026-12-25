@@ -266,21 +266,20 @@ class _PlanScreenState extends State<PlanScreen> {
                               : null,
                           child: Text(
                             '7 days trial',
-                            style: text.bodySmall?.copyWith(
+                            style: text.bodyLarge?.copyWith(
                               decoration: TextDecoration.underline,
                             ),
                           ),
                         ),
                       ),
-                      Text(
-                        play.trialInGooglePlay
-                            ? '₹0 today. Nudgr turns off renewal as soon as your trial starts. Google Play shows the monthly price that would normally follow.'
-                            : '₹0. No payment details needed and nothing renews.',
-                        style: text.bodySmall?.copyWith(
-                          color: ink.withValues(alpha: .74),
+                      if (play.trialInGooglePlay)
+                        Text(
+                          '₹0 today. Nudgr turns off renewal as soon as your trial starts. Google Play shows the monthly price that would normally follow.',
+                          style: text.bodySmall?.copyWith(
+                            color: ink.withValues(alpha: .74),
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                        textAlign: TextAlign.center,
-                      ),
                       const SizedBox(height: 14),
                     ],
                     Text(
