@@ -246,6 +246,13 @@ service cloud.firestore {
           && isIsoTimestamp(request.resource.data.at);
       }
 
+      match /playTrial/confirmed {
+        allow get: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['startedAt'])
+          && request.resource.data.startedAt == request.time;
+      }
+
       match /playTrial/access {
         allow get: if isOwner(uid);
         allow create: if isOwner(uid)
