@@ -96,6 +96,14 @@ void main() {
     expect(await confirmedTrial(db, 'a'), start);
     expect(await confirmedTrial(db, 'b'), isNull);
   });
+  test('a trial started in Nudgr keeps its first start time', () async {
+    final db = FakeFirebaseFirestore();
+    final first = await confirmedTrial(db, 'a', activate: true);
+    expect(first, isNotNull);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(await confirmedTrial(db, 'a', activate: true), first);
+    expect(await confirmedTrial(db, 'b'), isNull);
+  });
   test('a Google Play trial stays a trial after its renewal is canceled', () {
     CustomerInfo trial(DateTime now, {bool renews = true}) => response(
       now,

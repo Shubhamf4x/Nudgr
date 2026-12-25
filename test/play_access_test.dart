@@ -16,7 +16,16 @@ class _Play extends ChangeNotifier implements PlayAccess {
   @override
   bool get renewalPending => pending;
   @override
-  bool get canStartTrial => access?.kind == 'eligible' && offer;
+  bool get canStartTrial => access?.kind == 'eligible';
+  @override
+  bool get trialInGooglePlay => canStartTrial && offer;
+  int trialsConfirmed = 0;
+  @override
+  Future<void> confirmTrial() async {
+    trialsConfirmed++;
+    update('trial');
+  }
+
   @override
   Future<void> startTrial() async {
     trialsStarted++;
@@ -200,7 +209,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the trial link is hidden when no trial can be offered', (
+  testWidgets('the trial starts in Nudgr when Google Play sends no offer', (
     tester,
   ) async {
     final play = _Play()
@@ -214,9 +223,33 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('7 days trial'), findsNothing);
-    expect(find.textContaining('₹0 today'), findsNothing);
-    expect(find.text('Lifetime'), findsOneWidget);
+    final link = find.text('7 days trial');
+    expect(find.textContaining('nothing renews'), findsOneWidget);
+    expect(
+      tester.getTopLeft(link).dy,
+      greaterThan(tester.getBottomLeft(find.text('Lifetime')).dy),
+    );
+    await tester.ensureVisible(link);
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.text('Total today'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(play.trialsConfirmed, 0);
+    await tester.ensureVisible(link);
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start for ₹0'));
+    await tester.pumpAndSettle();
+    expect(play.trialsConfirmed, 1);
+    expect(play.trialsStarted, 0);
+    expect(play.purchased, isNull);
+    expect(play.access!.kind, 'trial');
+    play.update('expired');
+    await tester.pumpAndSettle();
+    expect(link, findsNothing);
   });
 
   test('GitHub defaults to free and Indian prices match the catalog', () {
