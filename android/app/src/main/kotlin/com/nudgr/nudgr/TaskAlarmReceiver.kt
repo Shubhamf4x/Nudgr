@@ -66,7 +66,7 @@ class TaskAlarmReceiver : BroadcastReceiver() {
                 manager.cancel(ID)
                 return
             }
-            val rows = runCatching { JSONArray(prefs.getString("flutter.tasks", "[]")) }
+            val rows = runCatching { JSONArray(RecordVault.open("flutter.tasks", prefs.getString("flutter.tasks", null) ?: "[]")) }
                 .getOrElse { manager.cancel(ID); return }
             val zone = ZoneId.systemDefault()
             val tasks = (0 until rows.length()).asSequence().mapNotNull { i ->

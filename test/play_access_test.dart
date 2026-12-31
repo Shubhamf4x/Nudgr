@@ -10,25 +10,18 @@ class _Play extends ChangeNotifier implements PlayAccess {
   Access? access;
   @override
   bool get allowed => access?.allows(DateTime.now()) ?? false;
-  bool offer = true;
+
   bool pending = false;
-  int trialsStarted = 0;
+
   @override
   bool get renewalPending => pending;
   @override
   bool get canStartTrial => access?.kind == 'eligible';
-  @override
-  bool get trialInGooglePlay => canStartTrial && offer;
+
   int trialsConfirmed = 0;
   @override
   Future<void> confirmTrial() async {
     trialsConfirmed++;
-    update('trial');
-  }
-
-  @override
-  Future<void> startTrial() async {
-    trialsStarted++;
     update('trial');
   }
 
@@ -209,12 +202,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the trial starts in Nudgr when Google Play sends no offer', (
+  testWidgets('trial requires ₹0 confirmation and never triggers checkout', (
     tester,
   ) async {
-    final play = _Play()
-      ..offer = false
-      ..update('eligible');
+    final play = _Play()..update('eligible');
     _addPlans(play);
     await tester.pumpWidget(
       ChangeNotifierProvider<PlayAccess>.value(
@@ -224,7 +215,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final link = find.text('7 days trial');
-    expect(find.textContaining('₹0'), findsNothing);
+    expect(find.textContaining('₹0 today'), findsOneWidget);
     expect(
       tester.getTopLeft(link).dy,
       greaterThan(tester.getBottomLeft(find.text('Lifetime')).dy),
@@ -244,7 +235,6 @@ void main() {
     await tester.tap(find.text('Start for ₹0'));
     await tester.pumpAndSettle();
     expect(play.trialsConfirmed, 1);
-    expect(play.trialsStarted, 0);
     expect(play.purchased, isNull);
     expect(play.access!.kind, 'trial');
     play.update('expired');
@@ -310,19 +300,26 @@ void main() {
         greaterThan(tester.getBottomLeft(find.text('Lifetime')).dy),
       );
       expect(find.textContaining('₹0 today'), findsOneWidget);
-      expect(play.trialsStarted, 0);
+      expect(play.purchased, isNull);
       await tester.ensureVisible(link);
       await tester.pumpAndSettle();
       await tester.tap(link);
       await tester.pumpAndSettle();
-      expect(play.trialsStarted, 1);
+      expect(play.trialsConfirmed, 0);
+      expect(play.purchased, isNull);
+      final confirm = find.text('Start for ₹0');
+      await tester.ensureVisible(confirm);
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(play.trialsConfirmed, 1);
       expect(play.access!.kind, 'trial');
       expect(play.purchased, isNull);
       expect(find.text('Private draft'), findsOneWidget);
       play.pending = true;
       play.update('trial');
       await tester.pumpAndSettle();
-      expect(find.textContaining('hasn’t turned off'), findsOneWidget);
+      expect(find.textContaining('previous Google Play trial'), findsOneWidget);
       expect(find.text('Private draft'), findsOneWidget);
       play.pending = false;
       play.update('expired');

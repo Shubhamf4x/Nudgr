@@ -12,7 +12,11 @@ Firestore denies listing username claims and reading another account’s claim. 
 
 The Android release requests Play Integrity for App Check. Verify the acceptance rate for GitHub installations before enabling enforcement. Client initialization alone does not enforce a backend policy.
 
-Android backup is limited to Flutter preferences, which may include personal data. The rules require encryption for cloud backup on supported Android versions. Backup availability varies by device. Device-only records can be lost on uninstall.
+Android stores private Flutter records using AES-GCM with a device-bound Android Keystore key. Migration decrypts and compares each encrypted record before replacing the original. Task reminders use the same reader. Android backups are disabled because the key cannot transfer. Sync before changing devices. The live step counter, temporary daily sensor buffer, some settings and the Firestore SDK cache are outside this record encryption layer.
+
+Google Play access uses the Firebase account's existing RevenueCat ID. The access worker reads the owner-only document with the user's Firebase token, then checks RevenueCat without sending the Firebase token to RevenueCat. Keep the RevenueCat key in the Worker secret store. On a service outage the app can use a verified SDK entitlement or existing time-limited secure cache. The free GitHub edition shares these accounts, so Firestore sync remains owner-authorized independently of payment status.
+
+Firebase starts a trial only on confirmation. The first timestamp is preserved under a hashed account ID when the Play app checks a prior trial. Rules validate server time, prevent replacement, and check expiration. Deleting the profile retains this minimal anti-abuse record. An entirely new Firebase UID is a separate account.
 
 Keep signing keys, passwords, administrative credentials, debug logs and local configuration out of Git. The Firebase client configuration ships in the APK. Restrict its API key to the required APIs and Android signing identities.
 

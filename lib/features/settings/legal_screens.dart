@@ -10,7 +10,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _LegalScreen(
       title: 'Privacy Policy',
-      lastUpdated: 'December 25, 2026',
+      lastUpdated: 'December 31, 2026',
       sections: [
         ..._privacySections,
         if (playEdition)
@@ -18,7 +18,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             'Google Play purchases',
             [
               'Google Play processes payments. Firebase stores a billing profile timestamp and a random customer ID. RevenueCat uses this ID, purchase records and device information to verify and restore access. Nudgr does not collect card details.',
-              'If you start a free trial, Nudgr sends your random customer ID to its trial server, hosted by Cloudflare, which asks RevenueCat to turn off renewal. The server does not store it.',
+              'Cloudflare processes your account ID, authentication token and IP address to check paid access with Firebase and RevenueCat. Firebase records when you confirm your free trial so it ends after seven days across all your devices. To prevent repeat trials, Firebase keeps a hashed account ID and the original trial start time after deletion while the trial program operates.',
             ],
           ),
       ],
@@ -33,14 +33,14 @@ class TermsOfServiceScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _LegalScreen(
       title: 'Terms of Service',
-      lastUpdated: 'December 25, 2026',
+      lastUpdated: 'December 31, 2026',
       sections: [
         ..._termsSections,
         if (playEdition)
           (
             'Trial and billing',
             [
-              'New customers can start one seven-day trial for ₹0, through Google Play or, when Google Play does not offer it, in Nudgr. A trial started in Nudgr needs no payment details and never renews. For a Google Play trial, Nudgr turns off renewal after it starts. If that is delayed, Nudgr keeps trying and tells you, and you can cancel in Google Play. A Google Play trial that is not canceled before it ends renews at the monthly price.',
+              'New customers can confirm one seven-day trial per Nudgr account for ₹0. No payment details are required. The trial ends automatically without a charge.',
               'Choose a paid plan to continue after the trial. Sign in with the same Nudgr account to use your plan on another device.',
               'Monthly and yearly subscriptions renew until canceled in Google Play. Lifetime is a one-time purchase for this account. Deleting your account ends access but does not cancel billing. Request refunds through Google Play.',
               'An internet connection is required for activation and at least once every 24 hours for verification.',
@@ -62,7 +62,7 @@ const List<(String, List<String>)> _privacySections = [
     'Storage and sync',
     [
       'Nudgr syncs tasks, notes, categories, focus sessions, daily step totals, meal logs, nutrition targets and your profile photo to your account through Firebase.',
-      'Hourly steps and active minutes stay in app storage. Device backups may include local records. Your theme stays on this installation.',
+      'Hourly steps and active minutes stay in app storage. Android backups are disabled in this version. Sync before changing devices. Your theme stays on this installation.',
     ],
   ),
   (

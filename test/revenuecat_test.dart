@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nudgr/features/billing/play_access.dart';
-import 'package:nudgr/features/billing/trial_server.dart';
+
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 final start = DateTime.utc(2027, 1, 1);
@@ -102,6 +102,8 @@ void main() {
     expect(first, isNotNull);
     await Future<void>.delayed(const Duration(milliseconds: 5));
     expect(await confirmedTrial(db, 'a', activate: true), first);
+    await db.doc('users/a/playTrial/confirmed').delete();
+    expect(await confirmedTrial(db, 'a', activate: true), first);
     expect(await confirmedTrial(db, 'b'), isNull);
   });
   test('a Google Play trial stays a trial after its renewal is canceled', () {
@@ -152,16 +154,6 @@ void main() {
     expect(accessRecord(info)['kind'], 'expired');
   });
 
-  test('the trial server is only used over https', () async {
-    for (final address in ['', 'http://server.test', 'server.test']) {
-      final server = TrialServer(address);
-      expect(server.available, isFalse);
-      expect(await server.ready('x'), isFalse);
-      expect(await server.stopRenewal('x'), isFalse);
-    }
-    expect(const TrialServer('https://server.test').available, isTrue);
-  });
-
   test('trial expires at 168 hours without creating a subscription', () {
     expect(accessRecord(response(start))['kind'], 'eligible');
     expect(
@@ -190,7 +182,7 @@ void main() {
       'lifetime',
     );
   });
-  test('monthly base and introductory offer are selected independently', () {
+  test('paid checkout ignores every introductory offer', () {
     const id = 'nudgr_monthly:monthly';
     const monthly = PricingPhase(
       Period(PeriodUnit.month, 1, 'P1M'),
@@ -250,12 +242,8 @@ void main() {
       );
     }
 
-    for (final duration in ['P7D', 'P1W']) {
+    for (final duration in ['P7D', 'P1W', 'P3D', 'P1M']) {
       expect(baseOption(product(duration)), base);
-      expect(trialOption(product(duration))!.id, 'monthly:trial-7d');
-    }
-    for (final duration in ['P3D', 'P1M']) {
-      expect(trialOption(product(duration)), isNull);
     }
   });
   test(

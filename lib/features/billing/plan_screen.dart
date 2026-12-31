@@ -87,7 +87,7 @@ class _RenewalNotice extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Nudgr hasn’t turned off your trial renewal yet and is still trying. To be sure you aren’t charged, cancel it in Google Play.',
+                  'Your previous Google Play trial is set to renew. Cancel in Google Play to avoid a charge.',
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: colors.onErrorContainer),
                 ),
@@ -257,13 +257,7 @@ class _PlanScreenState extends State<PlanScreen> {
                     if (play.canStartTrial) ...[
                       Center(
                         child: TextButton(
-                          onPressed: loading
-                              ? null
-                              : !play.trialInGooglePlay
-                              ? () => _confirmTrial(play)
-                              : play.canBuy
-                              ? play.startTrial
-                              : null,
+                          onPressed: loading ? null : () => _confirmTrial(play),
                           child: Text(
                             '7 days trial',
                             style: text.bodyLarge?.copyWith(
@@ -272,14 +266,10 @@ class _PlanScreenState extends State<PlanScreen> {
                           ),
                         ),
                       ),
-                      if (play.trialInGooglePlay)
-                        Text(
-                          '₹0 today. Nudgr turns off renewal as soon as your trial starts. Google Play shows the monthly price that would normally follow.',
-                          style: text.bodySmall?.copyWith(
-                            color: ink.withValues(alpha: .74),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
+                      const Text(
+                        '₹0 today. No payment details or automatic renewal.',
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 14),
                     ],
                     Text(

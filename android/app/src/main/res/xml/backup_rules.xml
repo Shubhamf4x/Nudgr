@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <include domain="sharedpref" path="FlutterSharedPreferences.xml" requireFlags="clientSideEncryption"/>
+    <include domain="file" path="backup_disabled_marker"/>
 </full-backup-content>

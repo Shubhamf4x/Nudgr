@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shared/providers/sync_provider.dart';
 import 'core/services/database_service.dart';
+import 'core/services/private_preferences.dart';
 import 'core/services/steps_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/sync_service.dart';
@@ -66,6 +67,7 @@ class _NudgrAppState extends State<NudgrApp> {
   Future<void> _bootstrap() async {
     AuthProvider? provider;
     try {
+      PrivatePreferences.install();
       await Firebase.initializeApp();
 
       try {
@@ -77,7 +79,10 @@ class _NudgrAppState extends State<NudgrApp> {
               ? AndroidProvider.debug
               : AndroidProvider.playIntegrity,
         );
-      } catch (_) {}
+        await FirebaseAppCheck.instance.setTokenAutoRefreshEnabled(true);
+      } catch (_) {
+        if (kDebugMode) debugPrint('App Check unavailable');
+      }
 
       final database = DatabaseService.getInstance();
       await database.initialize();

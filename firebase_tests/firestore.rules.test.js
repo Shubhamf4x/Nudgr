@@ -631,6 +631,16 @@ describe('account erasure', () => {
     for (const path of paths) await ctx.firestore().doc(base + path).set({ id: 'x' });
   }));
 
+  it('a fresh login cannot independently reset trial history or replace a billing identity', async () => {
+    const db = recentDb(UID_A);
+    for (const name of ['access', 'confirmed']) {
+      await assertFails(db.doc(base + '/playTrial/' + name).delete());
+    }
+    const batch = db.batch();
+    for (const name of ['access', 'confirmed']) batch.delete(db.doc(base + '/playTrial/' + name));
+    await assertFails(batch.commit());
+  });
+
   for (const provider of ['password', 'google.com']) {
     it('a recent ' + provider + ' sign-in can remove everything it owns', async () => {
       const db = recentDb(UID_A, provider);
@@ -649,5 +659,39 @@ describe('account erasure', () => {
         await assertFails(db.doc(base + path).delete());
       }
     }
+  });
+});
+
+describe('private trial ledger', () => {
+  const { serverTimestamp } = require('firebase/firestore');
+  const key = require('node:crypto').createHash('sha256').update('nudgr:trial:v1:' + UID_A).digest('hex');
+  const history = 'trialHistory/' + key;
+  const status = 'trialStatus/' + key;
+  const confirmed = 'users/' + UID_A + '/playTrial/confirmed';
+  it('accepts atomic confirmation and denies resets even after profile erasure', async () => {
+    const db = recentDb(UID_A);
+    await assertSucceeds(db.doc(history).get());
+    await assertFails(db.doc(status).get());
+    await assertFails(db.doc(history).set({startedAt:serverTimestamp()}));
+    const batch = db.batch();
+    for (const path of [history,confirmed]) batch.set(db.doc(path),{startedAt:serverTimestamp()});
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(db.doc(status).get());
+    await assertFails(db.doc(history).delete());
+    await assertFails(db.doc(history).update({startedAt:serverTimestamp()}));
+    await assertFails(authedDb(UID_B).doc(history).get());
+    await assertFails(authedDb(UID_B).doc(status).get());
+    await assertFails(db.collection('trialHistory').get());
+    await assertSucceeds(db.doc(confirmed).delete());
+    await assertFails(db.doc(confirmed).set({startedAt:serverTimestamp()}));
+  });
+  it('allows migration with the exact original timestamp and denies expired access', async () => {
+    const db = authedDb(UID_A, 'password');
+    const startedAt = new Date(Date.now()-7*86400000);
+    await testEnv.withSecurityRulesDisabled(ctx => ctx.firestore().doc(confirmed).set({startedAt}));
+    await assertFails(db.doc(history).set({startedAt:serverTimestamp()}));
+    await assertFails(db.doc(history).set({startedAt, email:'extra'}));
+    await assertSucceeds(db.doc(history).set({startedAt}));
+    await assertFails(db.doc(status).get());
   });
 });

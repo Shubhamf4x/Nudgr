@@ -6,6 +6,8 @@ Plan tasks, take notes, run focus sessions, and track steps and nutrition in one
 
 Choose **arm64-v8a** for most phones, **armeabi-v7a** for older 32-bit ARM devices, or **x86_64** for Intel devices and emulators.
 
+The GitHub edition is free. If you use a Google Play subscription, install updates through Google Play. Sync before changing devices. Android local encryption keys stay on your device. Installing an update over your current copy preserves them.
+
 ## Features
 
 - Organize tasks and notes, schedule reminders, and see upcoming work on the calendar.

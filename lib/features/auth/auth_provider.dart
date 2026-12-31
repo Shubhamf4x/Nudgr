@@ -1,3 +1,5 @@
+import '../billing/play_access.dart';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 import 'dart:async';
@@ -248,6 +250,7 @@ class AuthProvider extends ChangeNotifier {
       }
       await StepsService.getInstance().stopForegroundTracking();
       await _db.eraseOwner(uid);
+      if (playEdition) await PlayAccess.clearCache(uid, _db.prefs);
       await ThemeProvider.forget(uid);
       await StepsService.getInstance().clearStepHistory();
       _user = null;

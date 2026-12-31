@@ -1,7 +1,7 @@
 name: nudgr
 description: "Nudgr - All-in-one productivity and nutrition tracking application"
 publish_to: 'none'
-version: 1.6.4+50013
+version: 1.6.5+54025
 
 environment:
   sdk: ^3.13.0
@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   pub_semver: ^2.2.0
   provider: ^6.1.2
+  shared_preferences_platform_interface: ^2.4.2
   shared_preferences_android: ^2.4.27
   shared_preferences: ^2.3.4
   uuid: ^4.5.1
@@ -31,11 +32,11 @@ dependencies:
   image_cropper: ^12.2.1
   package_info_plus: ^8.1.2
   url_launcher: ^6.3.0
+  flutter_secure_storage: 10.3.1
   crypto: ^3.0.8
   purchases_flutter: ^12.5.0
 
 dev_dependencies:
-  shared_preferences_platform_interface: ^2.4.2
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

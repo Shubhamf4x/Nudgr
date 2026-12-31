@@ -25,6 +25,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "com.nudgr.nudgr/records",
+            io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue()
+        ).setMethodCallHandler { call, result ->
+            try {
+                val records = call.arguments as Map<*, *>
+                result.success(records.mapValues { (key, value) ->
+                    when (call.method) {
+                        "seal" -> RecordVault.seal(key as String, value as String)
+                        "open" -> RecordVault.open(key as String, value as String)
+                        else -> error("Unknown operation")
+                    }
+                })
+            } catch (_: Exception) {
+                result.error("storage", "Cannot access private records", null)
+            }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.nudgr.nudgr/tasks")
             .setMethodCallHandler { call, result ->

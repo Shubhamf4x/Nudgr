@@ -3,6 +3,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function trialKey(uid) {
+      return hashing.sha256(('nudgr:trial:v1:' + uid).toUtf8()).toHexString().lower();
+    }
+
+    match /trialHistory/{key} {
+      function ownsTrial() {
+        return isSyncOwner(request.auth.uid) && key == trialKey(request.auth.uid);
+      }
+      allow get: if ownsTrial();
+      allow create: if ownsTrial()
+        && request.resource.data.keys().hasOnly(['startedAt'])
+        && request.resource.data.startedAt is timestamp
+        && request.resource.data.startedAt ==
+          getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/playTrial/confirmed).data.startedAt;
+    }
+
+    match /trialStatus/{key} {
+      allow get: if isSyncOwner(request.auth.uid) && key == trialKey(request.auth.uid)
+        && request.time < get(/databases/$(database)/documents/trialHistory/$(key)).data.startedAt + duration.value(7, 'd');
+    }
+
     function isSignedIn() {
       return request.auth != null && request.auth.uid != null;
     }
@@ -294,18 +315,26 @@ service cloud.firestore {
         allow delete: if isErasing(uid);
       }
 
+      function erasingBilling() {
+        return isErasing(uid)
+          && !existsAfter(/databases/$(database)/documents/users/$(uid))
+          && !existsAfter(/databases/$(database)/documents/users/$(uid)/playTrial/access)
+          && !existsAfter(/databases/$(database)/documents/users/$(uid)/playTrial/confirmed);
+      }
+
       match /playTrial/confirmed {
         allow get: if isOwner(uid);
-        allow delete: if isErasing(uid);
-        allow create: if isOwner(uid)
+        allow delete: if erasingBilling();
+        allow create: if isSyncOwner(uid)
+          && !exists(/databases/$(database)/documents/trialHistory/$(trialKey(uid)))
           && request.resource.data.keys().hasOnly(['startedAt'])
           && request.resource.data.startedAt == request.time;
       }
 
       match /playTrial/access {
         allow get: if isOwner(uid);
-        allow delete: if isErasing(uid);
-        allow create: if isOwner(uid)
+        allow delete: if erasingBilling();
+        allow create: if isSyncOwner(uid)
           && request.resource.data.keys().hasOnly(['startedAt', 'customer'])
           && request.resource.data.startedAt == request.time
           && request.resource.data.customer is string

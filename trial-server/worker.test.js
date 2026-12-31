@@ -1,143 +1,62 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, test } from 'node:test';
+import test from 'node:test';
 import worker from './worker.js';
 
-const customer = '1e2b24e9-66de-452d-a4af-2e20ed333d4a';
-const env = { REVENUECAT_SECRET_KEY: 'secret', WEBHOOK_SECRET: 'hook' };
-const original = globalThis.fetch;
-let calls, subscriptions, cancelStatus, cancelWorks;
+for (const path of ['/ready', '/stop', '/webhook', '/']) {
+  test(path + ' cannot initiate or change Play billing', async () => {
+    const env = new Proxy({}, {get() { throw Error('No credentials needed'); }});
+    const response = await worker.fetch(new Request('https://example.test' + path, {
+      method: 'POST', body: JSON.stringify({customer: 'private'}),
+    }), env);
+    assert.equal(response.status, 410);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await response.json(), {error: 'trial_service_retired'});
+  });
+}
 
-const trial = extra => ({
-  store: 'play_store',
-  period_type: 'trial',
-  unsubscribe_detected_at: null,
-  refunded_at: null,
-  expires_date: new Date(Date.now() + 6e8).toISOString(),
-  store_transaction_id: 'GPA.1-2',
-  ...extra,
+test('missing auth and invalid account stop before any lookup', async () => {
+  for (const headers of [{}, {'X-Nudgr-Uid':'../other','Authorization':'Bearer '+'a'.repeat(50)}]) {
+    const request = new Request('https://example.test/v1/access',{method:'POST',headers});
+    assert.equal((await worker.fetch(request,{})).status,401);
+  }
 });
 
-beforeEach(() => {
-  calls = [];
-  cancelStatus = 200;
-  cancelWorks = true;
-  subscriptions = { nudgr_monthly: trial() };
-  globalThis.fetch = async (url, options) => {
-    calls.push(`${options.method} ${new URL(url).pathname}`);
-    assert.equal(options.headers.Authorization, 'Bearer secret');
-    if (options.method === 'POST') {
-      if (cancelStatus !== 200) return new Response('{}', { status: cancelStatus });
-      if (cancelWorks) {
-        subscriptions.nudgr_monthly.unsubscribe_detected_at = new Date().toISOString();
-      }
+test('only the billing ID read with owner permissions is checked', async t => {
+  const headers = {'X-Nudgr-Uid':'example','Authorization':'Bearer '+'a'.repeat(50)};
+  const env = {LIMIT:{limit:async()=>({success:true})},REVENUECAT_SECRET_KEY:'test'};
+  const id = '12345678-1234-4321-8123-123456789abc';
+  const request = new Request('https://example.test/v1/access',{method:'POST',headers});
+  let calls = 0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls++;
+    assert.equal(opts.redirect,'error');
+    if (calls===1) {
+      assert.match(url,/users\/example\/playTrial\/access/);
+      assert.equal(opts.headers.Authorization,headers.Authorization);
+      return Response.json({fields:{customer:{stringValue:id}}});
     }
-    return Response.json({ subscriber: { subscriptions } });
-  };
-});
-afterEach(() => { globalThis.fetch = original; });
-
-const post = (path, body, headers = {}, settings = env) =>
-  worker.fetch(
-    new Request('https://server.test' + path, {
-      method: 'POST',
-      headers,
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-    }),
-    settings,
-  );
-const cancels = () => calls.filter(c => c.startsWith('POST'));
-
-test('a new trial is canceled once and confirmed', async () => {
-  const response = await post('/stop', { customer });
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { stopped: true });
-  assert.deepEqual(cancels(), [
-    `POST /v1/subscribers/${customer}/subscriptions/GPA.1-2/cancel`,
-  ]);
-  await post('/stop', { customer });
-  assert.equal(cancels().length, 1);
+    assert.equal(url,'https://api.revenuecat.com/v1/subscribers/'+id);
+    assert.equal(opts.headers.Authorization,'Bearer test');
+    return Response.json({subscriber:{entitlements:{nudgr_pro:{product_identifier:'nudgr_lifetime',expires_date:null}}}});
+  });
+  assert.deepEqual(await (await worker.fetch(request,env)).json(),{active:true});
+  assert.equal(calls,2);
 });
 
-test('paid, expired and other-store subscriptions are never canceled', async () => {
-  for (const change of [
-    { period_type: 'normal' },
-    { period_type: 'intro' },
-    { expires_date: '2020-01-01T00:00:00Z' },
-    { store: 'app_store' },
-    { refunded_at: '2026-01-01T00:00:00Z' },
-  ]) {
-    subscriptions = { nudgr_monthly: trial(change) };
-    assert.equal((await post('/stop', { customer })).status, 200);
-  }
-  assert.deepEqual(cancels(), []);
+test('rejected Firebase authentication never contacts billing',async t=>{
+  const stub=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}));
+  const request=new Request('https://example.test/v1/access',{method:'POST',headers:{'X-Nudgr-Uid':'example',Authorization:'Bearer '+'a'.repeat(50)}});
+  assert.equal((await worker.fetch(request,{LIMIT:{limit:async()=>({success:true})}})).status,403);
+  assert.equal(stub.mock.callCount(),1);
 });
 
-test('a paid plan beside a trial is left alone', async () => {
-  subscriptions.nudgr_yearly = trial({ period_type: 'normal', store_transaction_id: 'GPA.9' });
-  await post('/stop', { customer });
-  assert.equal(cancels().length, 1);
-  assert.match(cancels()[0], /GPA\.1-2/);
-});
-
-test('failures are reported so callers retry', async () => {
-  cancelStatus = 500;
-  assert.equal((await post('/stop', { customer })).status, 502);
-  cancelStatus = 200;
-  cancelWorks = false;
-  assert.equal((await post('/stop', { customer })).status, 503);
-  subscriptions = { nudgr_monthly: trial({ store_transaction_id: null }) };
-  assert.equal((await post('/stop', { customer })).status, 502);
-});
-
-test('readiness needs a working key and never cancels', async () => {
-  assert.equal((await post('/ready', { customer })).status, 200);
-  assert.deepEqual(cancels(), []);
-  assert.equal((await post('/ready', { customer }, {}, {})).status, 503);
-  globalThis.fetch = async () => new Response('{}', { status: 401 });
-  assert.equal((await post('/ready', { customer })).status, 502);
-});
-
-test('bad requests never reach RevenueCat', async () => {
-  for (const body of [{}, { customer: '../x' }, { customer: 5 }, 'broken']) {
-    assert.equal((await post('/stop', body)).status, 400);
-  }
-  assert.equal((await worker.fetch(new Request('https://server.test/stop'), env)).status, 405);
-  assert.deepEqual(calls, []);
-});
-
-test('webhooks need the secret and only act on new Play trials', async () => {
-  const event = {
-    type: 'INITIAL_PURCHASE', store: 'PLAY_STORE',
-    period_type: 'TRIAL', app_user_id: customer,
-  };
-  for (const headers of [{}, { Authorization: 'wrong' }]) {
-    assert.equal((await post('/webhook', { event }, headers)).status, 401);
-  }
-  assert.equal(
-    (await post('/webhook', { event }, { Authorization: 'x' }, { ...env, WEBHOOK_SECRET: undefined })).status,
-    401,
-  );
-  const signed = { Authorization: 'hook' };
-  for (const change of [{ period_type: 'NORMAL' }, { type: 'RENEWAL' }, { store: 'APP_STORE' }]) {
-    const response = await post('/webhook', { event: { ...event, ...change } }, signed);
-    assert.deepEqual(await response.json(), { ignored: true });
-  }
-  assert.deepEqual(calls, []);
-  assert.equal((await post('/webhook', { event }, signed)).status, 200);
-  assert.equal(cancels().length, 1);
-});
-
-test('busy addresses are limited before RevenueCat is called', async () => {
-  const keys = [];
-  const LIMIT = {
-    limit: async ({ key }) => {
-      keys.push(key);
-      return { success: keys.length < 2 };
-    },
-  };
-  const headers = { 'CF-Connecting-IP': '203.0.113.5' };
-  assert.equal((await post('/ready', { customer }, headers, { ...env, LIMIT })).status, 200);
-  assert.equal((await post('/stop', { customer }, headers, { ...env, LIMIT })).status, 429);
-  assert.deepEqual(keys, ['203.0.113.5', '203.0.113.5']);
-  assert.equal(calls.length, 1);
+test('expired subscriptions, grace periods and empty replies',async()=>{
+  const {active}=await import('./worker.js');
+  const pro={product_identifier:'nudgr_monthly:monthly',expires_date:'2026-01-01T00:00:00Z'};
+  const response={entitlements:{nudgr_pro:pro}};
+  const now=Date.parse(pro.expires_date);
+  assert.equal(active(response,now),false);
+  pro.grace_period_expires_date='2026-01-02T00:00:00Z';
+  assert.equal(active(response,now),true);
+  assert.equal(active({},now),null);
 });

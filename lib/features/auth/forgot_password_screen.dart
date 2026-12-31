@@ -154,7 +154,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          "We've sent a password reset link to",
+          "If an account exists, a reset link will be sent to",
           style: AppTextStyles.googleSans(fontSize: 15, color: Colors.grey),
         ),
         const SizedBox(height: 4),

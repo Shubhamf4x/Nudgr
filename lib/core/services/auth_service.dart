@@ -305,6 +305,7 @@ class AuthService {
 
     final userModel = await _rememberSession(userData);
 
+    unawaited(fbUser.sendEmailVerification().catchError((Object _) {}));
     unawaited(_savePrivateClaim(finalUsername, fbUser.uid));
     _syncUserToFirestore(userData);
 
@@ -670,9 +671,25 @@ class AuthService {
     await _prefs!.remove('current_user');
   }
 
+  Duration? _lastReset;
   Future<void> resetPassword({required String email}) async {
     final normalizedEmail = email.trim().toLowerCase();
-    await _firebaseAuth.sendPasswordResetEmail(email: normalizedEmail);
+    final now = _clock.elapsed;
+    if (_lastReset != null && now - _lastReset! < const Duration(seconds: 30)) {
+      throw Exception('Wait 30 seconds before requesting another email.');
+    }
+    _lastReset = now;
+    try {
+      await _firebaseAuth
+          .sendPasswordResetEmail(email: normalizedEmail)
+          .timeout(const Duration(seconds: 15));
+    } on fb.FirebaseAuthException catch (e) {
+      if (e.code != 'user-not-found') {
+        throw Exception(_firebaseAuthErrorMessage(e));
+      }
+    } on TimeoutException {
+      throw Exception('Network timeout. Please try again.');
+    }
   }
 
   String _firebaseAuthErrorMessage(fb.FirebaseAuthException e) {

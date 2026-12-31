@@ -3,15 +3,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'trial_server.dart';
 
 bool get playEdition =>
     const bool.fromEnvironment('NUDGR_PLAY') && Platform.isAndroid;
@@ -101,22 +101,49 @@ Future<({String customer, DateTime? reviewUntil})> billingAccount(
   );
 }
 
+String _trialKey(String uid) =>
+    sha256.convert(utf8.encode('nudgr:trial:v1:$uid')).toString();
+
 Future<DateTime?> confirmedTrial(
   FirebaseFirestore db,
   String uid, {
   bool activate = false,
 }) async {
   final ref = db.doc('users/$uid/playTrial/confirmed');
-  if (activate) {
+  final history = db.doc('trialHistory/${_trialKey(uid)}');
+  const server = GetOptions(source: Source.server);
+  var saved = await history.get(server);
+  if (!saved.exists) {
+    if (!activate && !(await ref.get(server)).exists) return null;
     await db.runTransaction((tx) async {
-      if (!(await tx.get(ref)).exists) {
-        tx.set(ref, {'startedAt': FieldValue.serverTimestamp()});
-      }
+      if ((await tx.get(history)).exists) return;
+      final legacy = await tx.get(ref);
+      if (!legacy.exists && !activate) return;
+      final entry = {
+        'startedAt': legacy.exists
+            ? legacy.get('startedAt')
+            : FieldValue.serverTimestamp(),
+      };
+      if (!legacy.exists) tx.set(ref, entry);
+      tx.set(history, entry);
     });
+    saved = await history.get(server);
   }
-  final snapshot = await ref.get(const GetOptions(source: Source.server));
-  if (!snapshot.exists) return null;
-  return (snapshot.get('startedAt') as Timestamp).toDate().toUtc();
+  if (!saved.exists) return null;
+  return (saved.get('startedAt') as Timestamp).toDate().toUtc();
+}
+
+Future<bool> _trialActive(String uid) async {
+  try {
+    await FirebaseFirestore.instance
+        .doc('trialStatus/${_trialKey(uid)}')
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 12));
+    return true;
+  } on FirebaseException catch (e) {
+    if (e.code != 'permission-denied') rethrow;
+    return false;
+  }
 }
 
 Map<String, dynamic> accessRecord(
@@ -200,21 +227,6 @@ String? planFor(StoreProduct product) {
   return id;
 }
 
-SubscriptionOption? trialOption(StoreProduct product) {
-  if (planFor(product) != 'nudgr_monthly') return null;
-  return (product.subscriptionOptions ?? const <SubscriptionOption>[])
-      .where(
-        (o) =>
-            !o.isBasePlan &&
-            !o.isPrepaid &&
-            o.id.startsWith('monthly:') &&
-            o.pricingPhases.length == 2 &&
-            o.freePhase?.price.amountMicros == 0 &&
-            const {'P7D', 'P1W'}.contains(o.freePhase?.billingPeriod?.iso8601),
-      )
-      .firstOrNull;
-}
-
 SubscriptionOption? baseOption(StoreProduct product) {
   final base = plans[product.identifier.split(':').first]?.$2;
   return (product.subscriptionOptions ??
@@ -224,19 +236,35 @@ SubscriptionOption? baseOption(StoreProduct product) {
 }
 
 class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
-  PlayAccess(
-    this.uid,
-    this._prefs, {
-    this.trialServer = TrialServer.configured,
-  }) {
+  PlayAccess(this.uid, this._prefs) {
     WidgetsBinding.instance.addObserver(this);
     if (!_apiKey.startsWith('goog_')) {
       checking = false;
       message = 'Google Play billing has not been configured for this build.';
       return;
     }
+    unawaited(_restore());
+  }
+
+  static const _storage = FlutterSecureStorage();
+  static String _cacheKey(String uid) =>
+      'play_store_v3_${sha256.convert(utf8.encode(uid))}';
+
+  static Future<void> clearCache(String uid, SharedPreferences prefs) async {
+    final key = _cacheKey(uid);
+    await prefs.remove(key);
     try {
-      final cache = jsonDecode(_prefs.getString(_key) ?? 'null');
+      await _storage.delete(key: key);
+    } catch (_) {}
+  }
+
+  Future<void> _restore() async {
+    try {
+      final raw = await _storage
+          .read(key: _key)
+          .timeout(const Duration(seconds: 3));
+      if (_closed) return;
+      final cache = jsonDecode(raw ?? 'null');
       if (cache != null) {
         final saved = Access.fromServer(
           cache,
@@ -246,6 +274,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
         if (saved.allows(DateTime.now())) {
           access = saved;
           _schedule();
+          _emit();
         }
       }
     } catch (_) {}
@@ -255,13 +284,14 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, dynamic>? _prior;
 
   final String uid;
-  final TrialServer trialServer;
+
   final SharedPreferences _prefs;
-  late final _key = 'play_store_v3_${sha256.convert(utf8.encode(uid))}';
+  late final _key = _cacheKey(uid);
   static Future<void> _queue = Future.value();
   Timer? _timer;
   bool _closed = false;
   bool _verified = false;
+  bool _refreshing = false;
   bool busy = false;
   bool checking = true;
   String? message;
@@ -273,27 +303,10 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get renewalPending => allowed && access!.renews;
 
-  bool _googleTrialFailed = false;
-
   bool get canStartTrial => access?.kind == 'eligible';
 
-  bool get trialInGooglePlay {
-    final monthly = products['nudgr_monthly']?.storeProduct;
-    return canStartTrial &&
-        !_googleTrialFailed &&
-        trialServer.available &&
-        monthly != null &&
-        trialOption(monthly) != null;
-  }
-
-  Future<void> startTrial() async {
-    final package = products['nudgr_monthly'];
-    if (!canBuy || !trialInGooglePlay || package == null) return;
-    await _run(package: package, trial: true);
-  }
-
   Future<void> confirmTrial() async {
-    if (!canStartTrial || trialInGooglePlay || checking || busy) return;
+    if (!canStartTrial || checking || busy) return;
     await _run(activate: true);
   }
 
@@ -344,6 +357,43 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     _checkUser();
   }
 
+  Future<bool?> _paidStatus() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) return null;
+      String? attestation;
+      try {
+        attestation = await FirebaseAppCheck.instance.getToken().timeout(
+          const Duration(seconds: 2),
+        );
+      } catch (_) {}
+      _checkUser();
+      final request = await client.postUrl(
+        Uri.https('nudgr-trials.maxxo-cart.workers.dev', '/v1/access'),
+      );
+      request.followRedirects = false;
+      request.headers.set('Authorization', 'Bearer $token');
+      request.headers.set('X-Nudgr-Uid', uid);
+      if (attestation != null) {
+        request.headers.set('X-Firebase-AppCheck', attestation);
+      }
+      final response = await request.close().timeout(
+        const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200) return null;
+      final data = await utf8.decoder
+          .bind(response)
+          .join()
+          .timeout(const Duration(seconds: 2));
+      return jsonDecode(data)['active'] as bool?;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> _apply(
     CustomerInfo info,
     DateTime? reviewUntil,
@@ -355,6 +405,25 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
       reviewUntil: reviewUntil,
       trialStart: trialStart,
     );
+    final pro = info.entitlements.active[_entitlement];
+    if (pro != null && record['kind'] != 'expired') {
+      final status = await _paidStatus();
+      final verified =
+          info.entitlements.verification == VerificationResult.verified ||
+          pro.verification == VerificationResult.verified ||
+          pro.verification == VerificationResult.verifiedOnDevice;
+      if (status == false || (status == null && !verified)) {
+        throw StateError('Purchase verification pending');
+      }
+    }
+    if (trialStart != null &&
+        record['kind'] == 'trial' &&
+        info.entitlements.active[_entitlement] == null &&
+        !await _trialActive(uid)) {
+      record['kind'] = 'expired';
+      record['until'] = null;
+    }
+    _checkUser();
     final local = DateTime.now();
     final prior = _prior;
     if (prior != null) {
@@ -373,7 +442,18 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     }
     _schedule();
     _prior = record;
-    await _prefs.setString(_key, jsonEncode(record));
+    try {
+      if (!_closed) {
+        await _storage
+            .write(key: _key, value: jsonEncode(record))
+            .timeout(const Duration(seconds: 3));
+        if (_prefs.containsKey(_key)) await _prefs.remove(_key);
+      }
+    } catch (_) {
+      try {
+        await _storage.delete(key: _key).timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
     _emit();
   }
 
@@ -385,24 +465,11 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
     await _run(package: package);
   }
 
-  Future<void> _stopRenewal(
-    String customer,
-    DateTime? reviewUntil,
-    DateTime? trialStart,
-  ) async {
-    if (!renewalPending) return;
-    if (!await trialServer.stopRenewal(customer)) return;
-    _checkUser();
-    await Purchases.invalidateCustomerInfoCache();
-    await _apply(await Purchases.getCustomerInfo(), reviewUntil, trialStart);
-  }
-
-  Future<void> _run({
-    Package? package,
-    bool trial = false,
-    bool activate = false,
-  }) {
-    if (_closed || busy || !_apiKey.startsWith('goog_')) return Future.value();
+  Future<void> _run({Package? package, bool activate = false}) {
+    if (_closed || _refreshing || busy || !_apiKey.startsWith('goog_')) {
+      return Future.value();
+    }
+    _refreshing = true;
     busy = package != null || activate;
     checking = !busy;
     _verified = false;
@@ -444,25 +511,10 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
             started,
           );
         }
-        if (package == null) {
-          await _stopRenewal(account.customer, account.reviewUntil, start);
-        }
         if (package != null) {
           _checkUser();
           final product = package.storeProduct;
-          final option = trial ? trialOption(product) : baseOption(product);
-          if (trial) {
-            if (access!.kind != 'eligible') {
-              message = 'The free trial is no longer available. Choose a plan.';
-              return;
-            }
-            if (option == null || !await trialServer.ready(account.customer)) {
-              _googleTrialFailed = true;
-              message = 'Google Play can’t start your trial right now. Tap 7 days trial again to start it in Nudgr.';
-              return;
-            }
-            _checkUser();
-          }
+          final option = baseOption(product);
           if (option == null && product.identifier != 'nudgr_lifetime') {
             message = 'This offer is no longer available. Refresh to see current plans.';
             return;
@@ -473,11 +525,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
                 : PurchaseParams.package(package),
           );
           await _apply(result.customerInfo, account.reviewUntil, start);
-          if (trial && renewalPending) {
-            await _stopRenewal(account.customer, account.reviewUntil, start);
-            return;
-          }
-          if (!allowed || (!trial && access!.canChoosePlan)) {
+          if (!allowed || access!.canChoosePlan) {
             message =
                 'Purchase not confirmed. Tap Retry to check your account.';
           }
@@ -514,6 +562,7 @@ class PlayAccess extends ChangeNotifier with WidgetsBindingObserver {
       } catch (_) {
         message = 'Unable to verify access. Reconnect and retry.';
       } finally {
+        _refreshing = false;
         checking = false;
         busy = false;
         _emit();
